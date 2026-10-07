@@ -32,13 +32,14 @@
         <tag>HEAD</tag>
     </scm>
     <modules>
+        <module>sendmail-bom</module>
         <module>sendmail-core</module>
         <module>sendmail-smtp-javax</module>
         <module>sendmail-remote-fs</module>
         <module>sendmail-demo</module>
     </modules>
     <properties>
-        <revision>0.1.0-SNAPSHOT</revision>
+        <revision>0.1.0</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.outputTimestamp>2026-10-07T00:00:00Z</project.build.outputTimestamp>
@@ -67,29 +68,13 @@
         <dependency-check.version>12.2.2</dependency-check.version>
         <dependency-check.data.directory>${maven.multiModuleProjectDirectory}/.quality-cache/dependency-check</dependency-check.data.directory>
     </properties>
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>junit</groupId><artifactId>junit</artifactId>
-                <version>${junit.version}</version><scope>test</scope>
-            </dependency>
-            <dependency>
-                <groupId>net.bytebuddy</groupId><artifactId>byte-buddy</artifactId>
-                <version>1.14.18</version>
-            </dependency>
-            <dependency>
-                <groupId>net.bytebuddy</groupId><artifactId>byte-buddy-agent</artifactId>
-                <version>1.14.18</version>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
     <build>
         <resources>
-            <resource><directory>src/main/resources</directory></resource>
+            <resource><directory>${project.basedir}/src/main/resources</directory><filtering>false</filtering></resource>
             <resource>
-                <directory>${maven.multiModuleProjectDirectory}</directory>
-                <includes><include>LICENSE</include><include>NOTICE</include></includes>
-                <targetPath>META-INF</targetPath>
+                <directory>${project.build.directory}/maven-shared-archive-resources</directory>
+                <filtering>false</filtering>
+                <includes><include>META-INF/LICENSE</include><include>META-INF/NOTICE</include></includes>
             </resource>
         </resources>
         <pluginManagement>
@@ -151,6 +136,19 @@
         </pluginManagement>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId>
+                <executions><execution>
+                    <id>include-license</id><phase>generate-resources</phase><goals><goal>copy-resources</goal></goals>
+                    <configuration>
+                        <outputDirectory>${project.build.directory}/maven-shared-archive-resources/META-INF</outputDirectory>
+                        <resources><resource>
+                            <directory>${maven.multiModuleProjectDirectory}</directory><filtering>false</filtering>
+                            <includes><include>LICENSE</include><include>NOTICE</include></includes>
+                        </resource></resources>
+                    </configuration>
+                </execution></executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.5.0</version>
                 <executions><execution>
@@ -208,6 +206,41 @@
     </build>
     <profiles>
         <profile>
+            <id>release</id>
+            <properties><central.autoPublish>false</central.autoPublish><central.waitUntil>validated</central.waitUntil></properties>
+            <build><plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId>
+                    <executions><execution>
+                        <id>release-requirements</id><phase>validate</phase><goals><goal>enforce</goal></goals>
+                        <configuration><rules>
+                            <requireMavenVersion><version>[3.9.2,)</version></requireMavenVersion>
+                            <requireJavaVersion><version>[17,)</version><message>Release the complete module set with JDK 17 or newer.</message></requireJavaVersion>
+                            <requireReleaseVersion/><requireReleaseDeps/>
+                        </rules></configuration>
+                    </execution></executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-gpg-plugin</artifactId><version>3.2.8</version>
+                    <configuration><signer>bc</signer><bestPractices>true</bestPractices></configuration>
+                    <executions><execution><id>sign-artifacts</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId><artifactId>central-publishing-maven-plugin</artifactId><version>0.11.0</version>
+                    <extensions>true</extensions>
+                    <configuration>
+                        <publishingServerId>central</publishingServerId>
+                        <autoPublish>${central.autoPublish}</autoPublish><waitUntil>${central.waitUntil}</waitUntil><waitMaxTime>1800</waitMaxTime>
+                        <excludeArtifacts>
+                            <excludeArtifact>sendmail-demo</excludeArtifact>
+                            <excludeArtifact>sendmail-spring-boot2-starter</excludeArtifact>
+                            <excludeArtifact>sendmail-spring-boot3-starter</excludeArtifact>
+                        </excludeArtifacts>
+                    </configuration>
+                </plugin>
+            </plugins></build>
+        </profile>
+        <profile>
             <id>spring-boot2</id>
             <modules><module>sendmail-spring-boot2-starter</module></modules>
         </profile>
@@ -236,7 +269,7 @@
             <build><plugins><plugin>
                 <groupId>org.cyclonedx</groupId><artifactId>cyclonedx-maven-plugin</artifactId>
                 <version>2.9.2</version><inherited>false</inherited>
-                <configuration><includeTestScope>true</includeTestScope></configuration>
+                <configuration><includeTestScope>true</includeTestScope><skipAttach>true</skipAttach></configuration>
                 <executions><execution><phase>package</phase><goals><goal>makeAggregateBom</goal></goals></execution></executions>
             </plugin></plugins></build>
         </profile>

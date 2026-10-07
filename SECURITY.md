@@ -10,7 +10,7 @@ Revisión del 7 de octubre de 2026. Los avisos y versiones deben volver a compro
 | Spring Boot 2, perfil `spring-boot2` | 2.7.18 / Framework 5.3.39; compatibilidad Java 8 con vulnerabilidades upstream pendientes |
 | Spring Boot 3, perfil `spring-boot3` | 3.5.16 / Framework 6.2.19; avisos posteriores con correcciones bajo soporte comercial |
 
-Spring Boot 2 y 3 se mantienen como opciones explícitas de compatibilidad. Su auditoría completa **falla el umbral CVSS ≥ 7**. No se añaden supresiones generales para ocultar avisos. Algunas coincidencias NVD afectan a funcionalidades MVC/WebFlux que los starters no incluyen; evalúa el classpath completo y la funcionalidad de la aplicación final.
+Spring Boot 2 y 3 se mantienen como opciones explícitas de compatibilidad en el código fuente, fuera del BOM y de la primera distribución en Central. Su auditoría completa **falla el umbral CVSS ≥ 7**. No se añaden supresiones generales para ocultar avisos. Algunas coincidencias NVD afectan a funcionalidades MVC/WebFlux que los starters no incluyen; evalúa el classpath completo y la funcionalidad de la aplicación final.
 
 Entre los avisos están [CVE-2025-41249](https://spring.io/security/cve-2025-41249/) y [CVE-2026-47890](https://spring.io/security/cve-2026-47890/). Para este último, la corrección pública es Framework 7.0.9 y la corrección 6.2.20 requiere soporte empresarial. Consulta los [avisos oficiales](https://spring.io/security/) y los requisitos de [Boot 3.5](https://docs.spring.io/spring-boot/3.5/system-requirements.html) y [Boot 4](https://docs.spring.io/spring-boot/system-requirements.html).
 
@@ -32,9 +32,9 @@ Mailpit publica sus puertos de desarrollo en loopback. Las cabeceras y metadatos
 
 ```bash
 # Compilación principal, JDK 17+:
-mvn -ntp "-Psbom,dependency-audit" -DskipTests package dependency-check:aggregate
+./mvnw -ntp "-Psbom,dependency-audit" -DskipTests package dependency-check:aggregate
 # Añadir también las líneas heredadas (mantiene sus hallazgos):
-mvn -ntp "-Psbom,dependency-audit,spring-boot2,spring-boot3" -DskipTests package dependency-check:aggregate
+./mvnw -ntp "-Psbom,dependency-audit,spring-boot2,spring-boot3" -DskipTests package dependency-check:aggregate
 gitleaks dir --redact --config .gitleaks.toml .
 gitleaks git --redact --config .gitleaks.toml --log-opts="--all" .
 ```
@@ -46,7 +46,7 @@ GitHub Actions ejecuta estos controles en los cambios y semanalmente. La auditor
 Para iniciar una base local vacía sin esperar la carga paginada completa, puedes ejecutar primero:
 
 ```bash
-mvn -ntp -N -Pdependency-audit "-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz" dependency-check:update-only
+./mvnw -ntp -N -Pdependency-audit "-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz" dependency-check:update-only
 ```
 
 A continuación ejecuta el análisis anterior añadiendo `-DnvdValidForHours=0`, sin `nvdDatafeedUrl`, para actualizar por API antes de analizar. No utilices este arranque repetidamente si ya tienes una base actualizada.

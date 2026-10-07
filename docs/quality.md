@@ -1,14 +1,14 @@
 # Comprobaciones de calidad
 
-Evidencia de la revisión del 7 de octubre de 2026. Versión 0.1.0-SNAPSHOT, Windows, Maven 3.8.6 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
+Evidencia de la revisión del 7 de octubre de 2026. Versión 0.1.0, Windows, Maven Wrapper 3.9.16 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
 
 ## Compatibilidad comprobada
 
 | Ejecución | Resultado |
 | --- | --- |
-| JDK 8.0.291, verify, perfiles spring-boot2,integration | 51 unitarias y 2 SMTP Docker; módulos Java 8 y starter heredado |
+| JDK 8.0.291, clean verify, perfil spring-boot2 | 51 unitarias; módulos Java 8 y starter heredado |
 | JDK 17.0.4.1, clean verify, perfiles spring-boot2,spring-boot3 | 77 pruebas unitarias; todos los módulos |
-| JDK 21.0.2, clean install, perfiles spring-boot2,spring-boot3,integration,sbom | 77 unitarias y 4 SMTP Docker; todos los módulos |
+| JDK 21.0.2, clean install, perfiles spring-boot2,spring-boot3,integration | 77 unitarias y 4 SMTP Docker; todos los módulos |
 | Consumidor Maven externo, Java 8, Boot 2.7.18 / Spring 5.3.39 | Compila, carga javax.mail y crea/cierra el contexto |
 | Consumidor Maven externo, Java 17, Boot 3.5.16 / Spring 6.2.19 | Compila, carga jakarta.mail y crea/cierra el contexto |
 | Consumidor Maven externo, Java 17, Boot 4.1.1 / Spring 7.0.9 | Compila, carga jakarta.mail y crea/cierra el contexto |
@@ -50,7 +50,11 @@ GreenMail dispone de 10 segundos para iniciar el servidor de pruebas: la inicial
 
 ## Artefactos y configuración
 
-Se generaron ocho conjuntos de JAR binario, fuentes y Javadoc, más POM con versiones resueltas. Los 24 JAR coinciden por SHA-256 con una compilación limpia en otro directorio y las mismas entradas/JDK. Los JAR binarios y de fuentes incluyen Apache 2.0 y NOTICE.
+Se generaron ocho conjuntos de JAR binario, fuentes y Javadoc, más POM con versiones resueltas. Los 24 JAR de 0.1.0 coinciden por SHA-256 con una compilación limpia en otro directorio y las mismas entradas/JDK. Los tres tipos de JAR incluyen Apache LICENSE y NOTICE.
+
+La distribución pública contiene siete coordenadas Maven y 22 archivos principales: parent, BOM y cinco librerías. `scripts/check-artifacts.py` valida versiones resueltas, bytecode 52/61, fuentes, Javadoc, los avisos Apache y genera SHA256SUMS. La demo y los starters Boot 2/3 quedan fuera de Central. La firma y la publicación se ejecutan en el [workflow de release](releases.md) después de aprobar Verify para el mismo commit.
+
+Se repitió la matriz local con el wrapper: Java 8 y Boot 2, Java 17 y todos los starters, Java 21 con las 81 pruebas incluidas las cuatro Docker. Dos consumidores independientes importaron el BOM e instalaron los artefactos locales de 0.1.0: Java 8/javax/remote-fs y Java 17/Boot 4.1.1/Spring 7.0.9/Jakarta. El BOM efectivo gestiona exactamente cinco módulos SendMail, sin dependencias de pruebas ni versiones de plataforma adicionales. La resolución pública con caché vacía se comprueba tras la publicación.
 
 Se comprobaron la sintaxis YAML, la semántica de GitHub Actions con actionlint 1.7.12, ambos Docker Compose y `git diff --check`. La matriz configurada incluye Linux/Windows y JDK 8/17/21. Los resultados anteriores corresponden a ejecución local; las ejecuciones remotas se consultan en [GitHub Actions](https://github.com/construk/Sendmail/actions).
 

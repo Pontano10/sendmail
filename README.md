@@ -23,27 +23,43 @@ Las pruebas utilizan Boot 2.7.18 con Spring 5.3.39, Boot 3.5.16 y Boot 4.1.1. La
 
 ## Dependencias
 
-Versión de desarrollo: `0.1.0-SNAPSHOT`. Para Java 8 añade:
+Versión de esta entrega: `0.1.0`. Para Java 8 añade:
 
 ```xml
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-smtp-javax</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 
-El transporte incluye `sendmail-core` transitivamente. Para Java 17+ sustituye el artifactId por `sendmail-smtp-jakarta`. Para una aplicación Spring Boot añade únicamente el starter correspondiente:
+El transporte incluye `sendmail-core` transitivamente. Para Java 17+ sustituye el artifactId por `sendmail-smtp-jakarta`. Para una aplicación Spring Boot 4 añade su starter:
 
 ```xml
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-spring-boot4-starter</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 
-La distribución usa el repositorio Maven que configure tu organización. Este proyecto no publica automáticamente ni presupone disponibilidad en Maven Central.
+La publicación se realiza en Maven Central mediante el flujo firmado descrito en [releases](docs/releases.md). Los starters Boot 2/3 se conservan en el código fuente, pero quedan fuera de esta distribución por sus vulnerabilidades upstream conocidas.
+
+Si usas varios módulos, importa `sendmail-bom` para alinear sus versiones; después puedes omitir `<version>` en las dependencias SendMail. Este BOM no sustituye la gestión de Spring Boot de tu aplicación.
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>es.construk.sendmail</groupId>
+      <artifactId>sendmail-bom</artifactId>
+      <version>0.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+```
 
 ## Uso básico
 
@@ -165,33 +181,33 @@ Puedes registrar un `SmtpConfigProvider` para cargar la configuración desde un 
 
 ## Desarrollo y pruebas
 
-Requiere Maven 3.6.3+ y el JDK de la línea que quieras compilar. La integración requiere Docker CLI y un daemon disponible. El perfil `java17` se activa con JDK 17+ y añade Jakarta y Boot 4. Con JDK 8 el reactor contiene core, javax, remote-fs y demo.
+Usa el Maven Wrapper incluido: fija Maven 3.9.16 y comprueba el SHA-256 de su descarga. En Windows ejecuta `mvnw.cmd`; en Linux/macOS, `./mvnw`. Requiere el JDK de la línea que quieras compilar. La integración requiere Docker CLI y un daemon disponible. El perfil `java17` se activa con JDK 17+ y añade Jakarta y Boot 4. Con JDK 8 el reactor contiene parent, BOM, core, javax, remote-fs y demo.
 
 La API estable de remote-fs se resuelve desde Maven Central, sin credenciales ni un checkout adicional. Spring Boot 2 y 3 se conservan en perfiles explícitos por sus riesgos upstream:
 
 ```bash
 # Compilación principal:
-mvn -ntp clean verify
+./mvnw -ntp clean verify
 # Compatibilidad Java 8 / Boot 2:
-mvn -ntp clean verify -Pspring-boot2
+./mvnw -ntp clean verify -Pspring-boot2
 # Todos los módulos, con JDK 17+:
-mvn -ntp clean verify "-Pspring-boot2,spring-boot3"
+./mvnw -ntp clean verify "-Pspring-boot2,spring-boot3"
 ```
 
 `verify` ejecuta pruebas, genera informes JaCoCo y exige al menos 90 % de líneas y ramas por módulo de librería. Animal Sniffer comprueba las llamadas a API Java 8, incluso al construir con un JDK superior. Se generan JAR, fuentes, Javadoc y POM con la versión resuelta.
 
 ```bash
 # Docker disponible: pruebas reales SMTP, STARTTLS y consulta de la bandeja.
-mvn -ntp clean verify -Pintegration
+./mvnw -ntp clean verify -Pintegration
 # Inventario de dependencias:
-mvn -ntp package -Psbom -DskipTests
+./mvnw -ntp package -Psbom -DskipTests
 # Auditoría de dependencias; NVD_API_KEY es recomendable para actualizar NVD.
-mvn -ntp "-Psbom,dependency-audit" -DskipTests package dependency-check:aggregate
+./mvnw -ntp "-Psbom,dependency-audit" -DskipTests package dependency-check:aggregate
 ```
 
 La integración solicitada falla si Docker no está disponible; no se considera validada mediante pruebas omitidas. El SBOM CycloneDX queda en `target/bom.json` y `target/bom.xml`; los informes de seguridad, en `target/dependency-check-report.*`. La auditoría falla ante errores de actualización y CVSS ≥ 7. Para auditar también Spring heredado añade `spring-boot2,spring-boot3` a los perfiles: esa auditoría mantiene los hallazgos documentados en [SECURITY.md](SECURITY.md).
 
-GitHub Actions comprueba Linux/Windows con JDK 8/17/21, compatibilidad de los starters, integración Docker, cobertura, secretos en fuentes e historial completo y auditoría de la compilación principal. El control `verified` exige que todos terminen correctamente. La auditoría se repite semanalmente y reutiliza la base NVD entre ejecuciones. La primera carga usa los ficheros oficiales de NVD; después se exige una actualización por API antes del análisis. El secreto `NVD_API_KEY` acelera esas actualizaciones. Se utilizan acciones e imágenes fijadas por SHA. No hay automatización de publicación Maven.
+GitHub Actions comprueba Linux/Windows con JDK 8/17/21, compatibilidad de los starters, integración Docker, cobertura, secretos en fuentes e historial completo, auditoría y los artefactos de distribución. El control `verified` exige que todos terminen correctamente. La auditoría se repite semanalmente y reutiliza la base NVD entre ejecuciones. La primera carga usa los ficheros oficiales de NVD; después se exige una actualización por API antes del análisis. El secreto de repositorio `NVD_API_KEY` acelera esas actualizaciones. Se utilizan acciones e imágenes fijadas por SHA. La publicación manual exige este CI aprobado para el mismo commit, firma los artefactos y crea el tag tras confirmar la publicación.
 
 Las integraciones crean y eliminan un Mailpit temporal mediante Docker CLI. Por defecto usan `localhost` y publican puertos en loopback. Para un daemon remoto o pruebas desde un contenedor, configura Docker CLI y `SENDMAIL_TEST_DOCKER_HOST` con el host accesible de sus puertos publicados. En ese caso los puertos temporales se publican en las interfaces del daemon.
 
@@ -199,8 +215,8 @@ Las integraciones crean y eliminan un Mailpit temporal mediante Docker CLI. Por 
 
 ```bash
 docker compose -f docker-compose.smtp.yml up -d
-mvn -ntp -pl sendmail-demo -am install -DskipTests
-mvn -ntp -pl sendmail-demo exec:java
+./mvnw -ntp -pl sendmail-demo -am install -DskipTests
+./mvnw -ntp -pl sendmail-demo exec:java
 docker compose -f docker-compose.smtp.yml down
 ```
 
@@ -208,8 +224,8 @@ Mailpit escucha en `127.0.0.1:1025` y su bandeja está en [localhost:8025](http:
 
 ## Mantenimiento y distribución
 
-Consulta [CHANGELOG.md](CHANGELOG.md), [la guía de contribución](CONTRIBUTING.md), [la migración](docs/migration.md) y [las comprobaciones de calidad](docs/quality.md).
+Consulta [CHANGELOG.md](CHANGELOG.md), [la guía de contribución](CONTRIBUTING.md), [la migración](docs/migration.md), [las comprobaciones de calidad](docs/quality.md) y [las releases](docs/releases.md).
 
-Antes de distribuir una versión, ejecuta las comprobaciones en los JDK soportados, revisa el SBOM y los avisos de seguridad y proporciona un número de versión definitivo mediante `-Drevision=...`. La preparación y publicación Maven se realizará en una fase posterior.
+Antes de distribuir una versión, ejecuta las comprobaciones en los JDK soportados, revisa el SBOM y los avisos de seguridad y sigue el procedimiento de releases. Los artefactos publicados son inmutables: una corrección requiere una nueva versión.
 
-Licencia [Apache 2.0](LICENSE). Los JAR binarios y de fuentes incluyen LICENSE y NOTICE en `META-INF`.
+Licencia [Apache 2.0](LICENSE). Los JAR binarios, de fuentes y de Javadoc incluyen LICENSE y NOTICE en `META-INF`.

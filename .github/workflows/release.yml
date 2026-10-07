@@ -1,0 +1,171 @@
+name: Publish to Maven Central
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version matching revision without -SNAPSHOT (for example 0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-maven-central
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release version and branch
+        id: version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+
+          version = os.environ["RELEASE_VERSION"]
+          if os.environ["GITHUB_REF"] != "refs/heads/main":
+              raise SystemExit("Publish releases from main only.")
+          if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+              raise SystemExit("Use a release version X.Y.Z, without v or -SNAPSHOT.")
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          revision = ET.parse("pom.xml").findtext("m:properties/m:revision", namespaces=ns)
+          if revision not in (version, version + "-SNAPSHOT"):
+              raise SystemExit("Update pom.xml revision to the version being released first.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("version=" + version + "\ntag=v" + version + "\n")
+          PY
+      - name: Reject existing versions and tags
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            echo "Tag $RELEASE_TAG already exists. Re-run failed jobs to finish an interrupted release."
+            exit 1
+          fi
+          for artifact in sendmail-parent sendmail-bom sendmail-core sendmail-smtp-javax \
+            sendmail-smtp-jakarta sendmail-remote-fs sendmail-spring-boot4-starter; do
+            url="https://repo.maven.apache.org/maven2/es/construk/sendmail/$artifact"
+            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              "$url/$RELEASE_VERSION/$artifact-$RELEASE_VERSION.pom")
+            if [ "$status" != 404 ]; then
+              echo "Expected unpublished $artifact (HTTP 404); Maven Central returned HTTP $status."
+              exit 1
+            fi
+          done
+      - name: Require successful Verify for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f branch=main -f per_page=100 > "$RUNNER_TEMP/verify-runs.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          runs = json.loads((Path(os.environ["RUNNER_TEMP"]) / "verify-runs.json").read_text())["workflow_runs"]
+          if not any(run["head_sha"] == os.environ["GITHUB_SHA"] and run["head_branch"] == "main"
+                     and run["event"] in ("push", "workflow_dispatch")
+                     and run["status"] == "completed" and run["conclusion"] == "success" for run in runs):
+              raise SystemExit("Wait for Verify to pass on this exact main commit before publishing.")
+          PY
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: maven-central
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      MAVEN_OPTS: -Djava.awt.headless=true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+      - name: Sign and publish all library modules
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          for variable in CENTRAL_USERNAME CENTRAL_PASSWORD MAVEN_GPG_KEY MAVEN_GPG_PASSPHRASE; do
+            if [ -z "${!variable}" ]; then
+              echo "Missing release secret: $variable"
+              exit 1
+            fi
+          done
+          ./mvnw --batch-mode --no-transfer-progress -Prelease "-Drevision=$RELEASE_VERSION" clean verify
+          python3 scripts/check-artifacts.py --version "$RELEASE_VERSION"
+          ./mvnw --batch-mode --no-transfer-progress -Prelease "-Drevision=$RELEASE_VERSION" \
+            -DskipTests -Dcentral.autoPublish=true -Dcentral.waitUntil=published deploy
+          echo "Maven Central confirmed publication of SendMail $RELEASE_VERSION at $GITHUB_SHA." \
+            >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: central-bundle-${{ needs.prepare.outputs.version }}
+          path: target/central-publishing/central-bundle.zip
+          if-no-files-found: warn
+          retention-days: 30
+
+  tag:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create annotated tag for the published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
+            echo "Tag $RELEASE_TAG already records this published commit."
+          else
+            tag_sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
+              -f tag="$RELEASE_TAG" -f message="SendMail $RELEASE_VERSION published to Maven Central" \
+              -f object="$GITHUB_SHA" -f type=commit --jq '.sha')
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$tag_sha"
+          fi
+          echo "Published version: $RELEASE_VERSION. Tag: $RELEASE_TAG. Commit: $GITHUB_SHA." \
+            >> "$GITHUB_STEP_SUMMARY"

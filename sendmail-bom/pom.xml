@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>es.construk.sendmail</groupId><artifactId>sendmail-parent</artifactId><version>${revision}</version>
+    </parent>
+    <artifactId>sendmail-bom</artifactId><packaging>pom</packaging>
+    <name>SendMail BOM</name><description>Version alignment for the supported SendMail library modules.</description>
+    <dependencyManagement><dependencies>
+        <dependency><groupId>es.construk.sendmail</groupId><artifactId>sendmail-core</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>es.construk.sendmail</groupId><artifactId>sendmail-smtp-javax</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>es.construk.sendmail</groupId><artifactId>sendmail-smtp-jakarta</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>es.construk.sendmail</groupId><artifactId>sendmail-remote-fs</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>es.construk.sendmail</groupId><artifactId>sendmail-spring-boot4-starter</artifactId><version>${project.version}</version></dependency>
+    </dependencies></dependencyManagement>
+</project>

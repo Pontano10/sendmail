@@ -13,6 +13,8 @@
     <name>sendmail-demo</name>
     <description>Executable demo application for local SMTP integration tests.</description>
     <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <gpg.skip>true</gpg.skip>
         <exec.skip>false</exec.skip>
         <jacoco.check.skip>true</jacoco.check.skip>
         <automatic.module.name>es.construk.sendmail.demo</automatic.module.name>

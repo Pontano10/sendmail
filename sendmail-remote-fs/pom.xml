@@ -15,6 +15,10 @@
     <properties>
         <automatic.module.name>es.construk.sendmail.remote.fs</automatic.module.name>
     </properties>
+    <dependencyManagement><dependencies>
+        <dependency><groupId>net.bytebuddy</groupId><artifactId>byte-buddy</artifactId><version>1.14.18</version></dependency>
+        <dependency><groupId>net.bytebuddy</groupId><artifactId>byte-buddy-agent</artifactId><version>1.14.18</version></dependency>
+    </dependencies></dependencyManagement>
     <dependencies>
         <dependency>
             <groupId>es.construk.sendmail</groupId>
@@ -28,7 +32,7 @@
         </dependency>
         <dependency>
             <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
+            <artifactId>junit</artifactId><version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

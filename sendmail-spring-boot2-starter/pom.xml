@@ -17,6 +17,7 @@
     </properties>
     <dependencyManagement>
         <dependencies>
+            <dependency><groupId>net.bytebuddy</groupId><artifactId>byte-buddy</artifactId><version>1.14.18</version></dependency>
             <!-- Last public Spring 5.3 patch line; Boot 2 remains a legacy target. -->
             <dependency>
                 <groupId>org.springframework</groupId>
@@ -59,7 +60,7 @@
             <version>${assertj.version}</version><scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>junit</groupId><artifactId>junit</artifactId><scope>test</scope>
+            <groupId>junit</groupId><artifactId>junit</artifactId><version>${junit.version}</version><scope>test</scope>
         </dependency>
     </dependencies>
 </project>

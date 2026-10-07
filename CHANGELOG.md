@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-SNAPSHOT — en desarrollo
+## 0.1.0 — 2026-10-07
 
 ### Compatibilidad y distribución
 
@@ -12,6 +12,10 @@
 - Migra a GitHub Actions con controles obligatorios, acciones fijadas por SHA y escaneo del historial completo.
 - Usa remote-fs 0.1.0 de Maven Central y añade licencia Apache 2.0 a metadatos y artefactos.
 - Conserva Spring Boot 2/3 mediante perfiles explícitos; la compilación principal Java 17 utiliza Boot 4.
+- Añade BOM, Maven Wrapper 3.9.16 con checksum, avisos Apache en los tres JAR y validación de los 22 archivos públicos.
+- Incorpora publicación firmada en Central, control del CI para el mismo commit y tag posterior a la publicación confirmada.
+- Excluye demo y starters Boot 2/3 de la primera distribución pública; mantiene su código y pruebas.
+- Mantiene las dependencias de pruebas fuera de la gestión heredada del BOM público.
 
 ### Correcciones
 

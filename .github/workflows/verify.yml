@@ -15,6 +15,10 @@ concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 env:
   MAVEN_OPTS: -Djava.awt.headless=true
 
@@ -65,14 +69,14 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
       - name: Verify default modules and coverage
-        run: mvn --batch-mode --no-transfer-progress '-Dmail.mime.charset=US-ASCII' clean verify
+        run: ./mvnw --batch-mode --no-transfer-progress '-Dmail.mime.charset=US-ASCII' clean verify
       - name: Verify retained Spring compatibility
         shell: bash
         run: |
           if [ '${{ matrix.java }}' = 8 ]; then
-            mvn --batch-mode --no-transfer-progress -Dmail.mime.charset=US-ASCII -Pspring-boot2 verify
+            ./mvnw --batch-mode --no-transfer-progress -Dmail.mime.charset=US-ASCII -Pspring-boot2 verify
           else
-            mvn --batch-mode --no-transfer-progress -Dmail.mime.charset=US-ASCII -Pspring-boot2,spring-boot3 verify
+            ./mvnw --batch-mode --no-transfer-progress -Dmail.mime.charset=US-ASCII -Pspring-boot2,spring-boot3 verify
           fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
@@ -103,7 +107,7 @@ jobs:
       - name: Check Docker
         run: docker info
       - name: Verify SMTP and STARTTLS against Mailpit
-        run: mvn --batch-mode --no-transfer-progress -Pintegration clean verify
+        run: ./mvnw --batch-mode --no-transfer-progress -Pintegration clean verify
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -127,7 +131,7 @@ jobs:
       - name: Read audit engine version
         id: audit-version
         run: |
-          version=$(mvn --no-transfer-progress -q -N -Dstyle.color=never -DforceStdout \
+          version=$(./mvnw --no-transfer-progress -q -N -Dstyle.color=never -DforceStdout \
             -Dexpression=dependency-check.version org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
@@ -140,7 +144,7 @@ jobs:
       - name: Bootstrap empty NVD cache from official feeds
         run: |
           if [[ ! -s .quality-cache/dependency-check/odc.mv.db ]]; then
-            mvn --batch-mode --no-transfer-progress -N -Pdependency-audit \
+            ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit \
               '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
               dependency-check:update-only
           fi
@@ -148,7 +152,7 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: >-
-          mvn --batch-mode --no-transfer-progress -Psbom,dependency-audit
+          ./mvnw --batch-mode --no-transfer-progress -Psbom,dependency-audit
           -DnvdValidForHours=0 -DskipTests package dependency-check:aggregate
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
@@ -161,9 +165,34 @@ jobs:
             target/dependency-check-report.json
           retention-days: 7
 
+  distribution:
+    needs: repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build and validate public artifacts
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml").findtext("{http://maven.apache.org/POM/4.0.0}properties/{http://maven.apache.org/POM/4.0.0}revision").removesuffix("-SNAPSHOT"))')
+          ./mvnw --batch-mode --no-transfer-progress "-Drevision=$version" -DskipTests clean package
+          python3 scripts/check-artifacts.py --version "$version"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sendmail-distribution
+          path: target/distribution/
+          if-no-files-found: error
+          retention-days: 14
+
   verified:
     runs-on: ubuntu-latest
-    needs: [repository, unit, integration, dependencies]
+    needs: [repository, unit, integration, dependencies, distribution]
     if: always()
     steps:
       - name: Require every mandatory check
@@ -172,8 +201,9 @@ jobs:
           UNIT_RESULT: ${{ needs.unit.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           DEPENDENCY_RESULT: ${{ needs.dependencies.result }}
+          DISTRIBUTION_RESULT: ${{ needs.distribution.result }}
         run: |
           for result in "$REPOSITORY_RESULT" "$UNIT_RESULT" \
-            "$INTEGRATION_RESULT" "$DEPENDENCY_RESULT"; do
+            "$INTEGRATION_RESULT" "$DEPENDENCY_RESULT" "$DISTRIBUTION_RESULT"; do
             test "$result" = success || exit 1
           done

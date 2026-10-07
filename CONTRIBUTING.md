@@ -4,17 +4,17 @@ Respeta el nivel de Java de cada módulo. Core, javax, remote-fs, demo y Boot 2 
 
 ## Preparación
 
-Necesitas Maven 3.6.3+, JDK 8 para comprobar la rama heredada, JDK 17/21 para el reactor completo y Docker CLI con un daemon disponible para la integración. La API de remote-fs se descarga de Maven Central.
+Usa el Maven Wrapper (`./mvnw` o `mvnw.cmd`), JDK 8 para comprobar la rama heredada, JDK 17/21 para el reactor completo y Docker CLI con un daemon disponible para la integración. La API de remote-fs se descarga de Maven Central. El wrapper fija Maven 3.9.16 y verifica su checksum.
 
 No guardes credenciales en pruebas ni en ejemplos. Utiliza direcciones `example.test`, servidores aislados y valores de prueba. Los formatos y finales de línea se describen en `.editorconfig` y `.gitattributes`.
 
 ## Validación de cambios
 
 ```bash
-mvn -ntp clean verify
-mvn -ntp clean verify -Pintegration
-mvn -ntp clean verify "-Pspring-boot2,spring-boot3,integration"
-mvn -ntp package -Psbom -DskipTests
+./mvnw -ntp clean verify
+./mvnw -ntp clean verify -Pintegration
+./mvnw -ntp clean verify "-Pspring-boot2,spring-boot3,integration"
+./mvnw -ntp package -Psbom -DskipTests
 git diff --check
 ```
 

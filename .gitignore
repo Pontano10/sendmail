@@ -10,6 +10,8 @@ nbactions.xml
 derby.log
 target/
 .env
+.env.*
+!.env.example
 **/.flattened-pom.xml
 /.m2/repository/
 /.quality-cache/
@@ -19,3 +21,21 @@ target/
 /target-*.html
 *.jfr
 *.hprof
+# Release credentials and private signing material
+settings*.xml
+!settings-public.xml
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*private*.asc
+*secret*.asc
+/.release-secrets/
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+__pycache__/
+*.pyc
