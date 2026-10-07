@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>es.construk.sendmail</groupId>
+        <artifactId>sendmail-parent</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <artifactId>sendmail-remote-fs</artifactId>
+    <packaging>jar</packaging>
+    <name>sendmail-remote-fs</name>
+    <description>Remote attachment support using remote-fs providers.</description>
+    <properties>
+        <automatic.module.name>es.construk.sendmail.remote.fs</automatic.module.name>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>es.construk.sendmail</groupId>
+            <artifactId>sendmail-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>es.construk.fs</groupId>
+            <artifactId>remote-fs-api</artifactId>
+            <version>${remote-fs.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId><artifactId>mockito-inline</artifactId>
+            <version>4.11.0</version><scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

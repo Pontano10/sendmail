@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>es.construk.sendmail</groupId>
+        <artifactId>sendmail-parent</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <artifactId>sendmail-demo</artifactId>
+    <packaging>jar</packaging>
+    <name>sendmail-demo</name>
+    <description>Executable demo application for local SMTP integration tests.</description>
+    <properties>
+        <exec.skip>false</exec.skip>
+        <jacoco.check.skip>true</jacoco.check.skip>
+        <automatic.module.name>es.construk.sendmail.demo</automatic.module.name>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>es.construk.sendmail</groupId>
+            <artifactId>sendmail-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>es.construk.sendmail</groupId>
+            <artifactId>sendmail-smtp-javax</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>es.construk.sendmail.demo.DemoApp</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,179 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAVEN_OPTS: -Djava.awt.headless=true
+
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate workflow semantics
+        run: |
+          curl --fail --silent --show-error --location \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/actionlint.tar.gz"
+          printf '%s  %s\n' \
+            8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 \
+            "$RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      - name: Scan source and complete Git history
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact --config /repo/.gitleaks.toml /repo
+          docker run --rm -v "$PWD:/repo:ro" \
+            zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --redact --config /repo/.gitleaks.toml --log-opts="--all" /repo
+
+  unit:
+    needs: repository
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        java: ['8', '17', '21']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Verify default modules and coverage
+        run: mvn --batch-mode --no-transfer-progress '-Dmail.mime.charset=US-ASCII' clean verify
+      - name: Verify retained Spring compatibility
+        shell: bash
+        run: |
+          if [ '${{ matrix.java }}' = 8 ]; then
+            mvn --batch-mode --no-transfer-progress -Dmail.mime.charset=US-ASCII -Pspring-boot2 verify
+          else
+            mvn --batch-mode --no-transfer-progress -Dmail.mime.charset=US-ASCII -Pspring-boot2,spring-boot3 verify
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: unit-${{ matrix.os }}-java-${{ matrix.java }}
+          path: |
+            **/target/surefire-reports/TEST-*.xml
+            **/target/site/jacoco/
+          retention-days: 7
+
+  integration:
+    needs: repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['8', '21']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Check Docker
+        run: docker info
+      - name: Verify SMTP and STARTTLS against Mailpit
+        run: mvn --batch-mode --no-transfer-progress -Pintegration clean verify
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: integration-java-${{ matrix.java }}
+          path: '**/target/failsafe-reports/TEST-*.xml'
+          retention-days: 7
+
+  dependencies:
+    needs: repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Read audit engine version
+        id: audit-version
+        run: |
+          version=$(mvn --no-transfer-progress -q -N -Dstyle.color=never -DforceStdout \
+            -Dexpression=dependency-check.version org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Restore NVD data
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .quality-cache/dependency-check
+          key: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-${{ github.run_id }}
+          restore-keys: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-
+      - name: Bootstrap empty NVD cache from official feeds
+        run: |
+          if [[ ! -s .quality-cache/dependency-check/odc.mv.db ]]; then
+            mvn --batch-mode --no-transfer-progress -N -Pdependency-audit \
+              '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
+              dependency-check:update-only
+          fi
+      - name: Audit default modules and generate SBOM
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: >-
+          mvn --batch-mode --no-transfer-progress -Psbom,dependency-audit
+          -DnvdValidForHours=0 -DskipTests package dependency-check:aggregate
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: dependency-audit
+          path: |
+            target/bom.json
+            target/bom.xml
+            target/dependency-check-report.html
+            target/dependency-check-report.json
+          retention-days: 7
+
+  verified:
+    runs-on: ubuntu-latest
+    needs: [repository, unit, integration, dependencies]
+    if: always()
+    steps:
+      - name: Require every mandatory check
+        env:
+          REPOSITORY_RESULT: ${{ needs.repository.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          DEPENDENCY_RESULT: ${{ needs.dependencies.result }}
+        run: |
+          for result in "$REPOSITORY_RESULT" "$UNIT_RESULT" \
+            "$INTEGRATION_RESULT" "$DEPENDENCY_RESULT"; do
+            test "$result" = success || exit 1
+          done

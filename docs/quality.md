@@ -1,0 +1,71 @@
+# Comprobaciones de calidad
+
+Evidencia de la revisión del 7 de octubre de 2026. Versión 0.1.0-SNAPSHOT, Windows, Maven 3.8.6 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
+
+## Compatibilidad comprobada
+
+| Ejecución | Resultado |
+| --- | --- |
+| JDK 8.0.291, verify, perfiles spring-boot2,integration | 51 unitarias y 2 SMTP Docker; módulos Java 8 y starter heredado |
+| JDK 17.0.4.1, clean verify, perfiles spring-boot2,spring-boot3 | 77 pruebas unitarias; todos los módulos |
+| JDK 21.0.2, clean install, perfiles spring-boot2,spring-boot3,integration,sbom | 77 unitarias y 4 SMTP Docker; todos los módulos |
+| Consumidor Maven externo, Java 8, Boot 2.7.18 / Spring 5.3.39 | Compila, carga javax.mail y crea/cierra el contexto |
+| Consumidor Maven externo, Java 17, Boot 3.5.16 / Spring 6.2.19 | Compila, carga jakarta.mail y crea/cierra el contexto |
+| Consumidor Maven externo, Java 17, Boot 4.1.1 / Spring 7.0.9 | Compila, carga jakarta.mail y crea/cierra el contexto |
+| Demo en modo all contra Mailpit aislado | Seis mensajes aceptados y capturados en su API |
+
+Las 81 pruebas finales tienen cero fallos, errores y omisiones. Las unitarias fuerzan `mail.mime.charset=US-ASCII` para comprobar que los nombres internacionales se codifican en UTF-8 independientemente del valor predeterminado. Animal Sniffer detecta llamadas a API posteriores a Java 8. Los consumidores externos usan POM instalados, su propio BOM Spring y remote-fs-api 0.1.0 publicado en Maven Central.
+
+Estas versiones locales de JDK describen el entorno de prueba; mantén actualizados los parches de tu JVM de producción. GitHub Actions utiliza Temurin de las líneas 8/17/21.
+
+## Cobertura por módulo
+
+Se exige 90 % de líneas y 90 % de ramas por módulo de librería. La demo se valida contra Mailpit y queda fuera del umbral.
+
+| Módulo | Unitarias | Líneas | Ramas |
+| --- | ---: | ---: | ---: |
+| core | 22 | 98.52 % | 94.67 % |
+| smtp-javax | 16 | 97.92 % | 92.71 % |
+| smtp-jakarta | 16 | 97.92 % | 92.71 % |
+| remote-fs | 8 | 100 % | 100 % |
+| spring-boot2-starter | 5 | 100 % | 94.12 % |
+| spring-boot3-starter | 5 | 100 % | 94.12 % |
+| spring-boot4-starter | 5 | 100 % | 94.12 % |
+
+Informes en `<módulo>/target/site/jacoco/index.html`: [core](../sendmail-core/target/site/jacoco/index.html), [javax](../sendmail-smtp-javax/target/site/jacoco/index.html), [Jakarta](../sendmail-smtp-jakarta/target/site/jacoco/index.html) y [remote-fs](../sendmail-remote-fs/target/site/jacoco/index.html).
+
+## Contratos comprobados
+
+- MIME real: Unicode, nombres no latinos en remitente/Reply-To/adjuntos, Message-ID, Date, cuerpos alternativos, adjuntos binarios y BCC ausente de cabeceras.
+- Validación: direcciones, inyección, cuerpos no soportados, AUTH explícito, credenciales incorrectas y rechazo de AUTH sin TLS.
+- TLS: STARTTLS predeterminado y obligatorio, rechazo de certificados no confiables, identidad del servidor y SSL de sandbox.
+- Red: timeout de un servidor sin saludo, con causa original conservada.
+- Recursos: cierre por identidad, errores graves propagados tras limpiar, aceptación SMTP conservada ante fallos de cierre y temporales/sesiones eliminados.
+- Concurrencia: orden, límite del lote, saturación de la cola asíncrona, fail-fast, envíos en curso e interrupciones.
+- Spring: propiedades y opción de autenticación insegura, beans propios, proveedor externo y rechazo de configuración inválida.
+
+Las cuatro pruebas Docker comprueban SMTP y STARTTLS en ambas variantes y consultan la bandeja de Mailpit 1.31.4, cuya imagen está fijada por digest. Un helper compartido usa Docker CLI, limita la duración de sus procesos y limpia su contenedor y temporales. El certificado incorpora el host para conservar la verificación de identidad.
+
+GreenMail dispone de 10 segundos para iniciar el servidor de pruebas: la inicialización SSL superó su límite predeterminado de 2 segundos en un runner Windows con JDK 21. Este margen de arranque no modifica los timeouts SMTP ni las comprobaciones de confianza e identidad.
+
+## Artefactos y configuración
+
+Se generaron ocho conjuntos de JAR binario, fuentes y Javadoc, más POM con versiones resueltas. Los 24 JAR coinciden por SHA-256 con una compilación limpia en otro directorio y las mismas entradas/JDK. Los JAR binarios y de fuentes incluyen Apache 2.0 y NOTICE.
+
+Se comprobaron la sintaxis YAML, la semántica de GitHub Actions con actionlint 1.7.12, ambos Docker Compose y `git diff --check`. La matriz configurada incluye Linux/Windows y JDK 8/17/21. Los resultados anteriores corresponden a ejecución local; las ejecuciones remotas se consultan en [GitHub Actions](https://github.com/construk/Sendmail/actions).
+
+El inventario CycloneDX predeterminado está en [bom.json](../target/bom.json) y [bom.xml](../target/bom.xml). Para incluir los starters heredados en el inventario activa también sus perfiles. La distribución JPMS completa no está soportada por el paquete compartido entre core y transporte; los consumidores comprobados usan classpath.
+
+## Seguridad y límites
+
+Gitleaks 8.30.1 pasa en fuentes. El historial nuevo se escanea antes de subirlo y el CI repite el control sobre todas las referencias. Se conservan las reglas estándar y una regla adicional para passwords SMTP en archivos de entorno; no hay secretos de producción en ejemplos o pruebas.
+
+Dependency-Check 12.2.2 actualizó NVD el 7 de octubre de 2026. La auditoría principal final analiza 30 dependencias, incluidas las de pruebas, sin hallazgos conocidos. AssertJ se actualiza a 3.27.7 para corregir CVE-2026-24400 y se retira el transporte Docker que incorporaba componentes HTTP vulnerables. No se utilizó `autoUpdate=false` para actualizar NVD. La versión 13.0.0 tiene una regresión sin clave NVD; se evita hasta publicarse su corrección.
+
+La primera carga de una base vacía desde los ficheros oficiales NVD 2.0 terminó correctamente en 6 minutos y 53 segundos, sin clave API. El CI utiliza este arranque solo cuando no hay caché y exige después actualizar por API con `nvdValidForHours=0`. Los informes registran las fechas de actualización de la base.
+
+La auditoría adicional de Spring heredado analiza 36 dependencias y **falla el umbral CVSS ≥ 7**: Boot 2.7.18 tiene 7 coincidencias, Framework 5.3.39 tiene 36 y Framework 6.2.19 tiene 17, de distintas severidades. Algunas coincidencias de familia requieren evaluar la funcionalidad afectada. No se aplican supresiones generales ni se declara segura esa línea por pasar pruebas funcionales.
+
+Consulta [el informe predeterminado HTML](../target/dependency-check-report.html), [su JSON](../target/dependency-check-report.json), [el informe heredado HTML](../target-final-legacy-audit.html) y [SECURITY.md](../SECURITY.md). Son artefactos generados y no se versionan.
+
+La publicación Maven se prepara en una fase posterior. Quedan riesgos upstream de Spring heredado y la rotación de credenciales antiguas. No se garantiza entrega final, reintento idempotente ni cobertura de todos los proveedores remotos contra servicios reales.

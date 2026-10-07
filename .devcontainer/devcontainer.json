@@ -1,0 +1,10 @@
+{
+  "name": "sendmail-dev",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "dev",
+  "workspaceFolder": "/workspaces/sendmail",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.1": {}
+  },
+  "postCreateCommand": "mvn -ntp -DskipTests compile"
+}

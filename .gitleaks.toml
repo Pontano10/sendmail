@@ -1,0 +1,15 @@
+title = "SendMail secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated files and Maven caches"
+paths = ['''(^|/)target/''', '''(^|/)\.m2/''', '''(^|/)\.quality-cache/''', '''(^|/)\.git/''']
+
+[[rules]]
+id = "sendmail-environment-secret"
+description = "SMTP credentials embedded in environment files"
+regex = '''(?m)^[ \t]*SENDMAIL_SMTP_PASSWORD[ \t]*=[ \t]*["']?([^ \t\r\n"'${}<>]{8,})'''
+secretGroup = 1
+keywords = ["SENDMAIL_SMTP_PASSWORD"]

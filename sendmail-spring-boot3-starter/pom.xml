@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>es.construk.sendmail</groupId>
+        <artifactId>sendmail-parent</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <artifactId>sendmail-spring-boot3-starter</artifactId>
+    <packaging>jar</packaging>
+    <name>sendmail-spring-boot3-starter</name>
+    <description>Spring Boot 3 starter for SendMail using jakarta.mail transport.</description>
+    <properties>
+        <automatic.module.name>es.construk.sendmail.spring.boot3.starter</automatic.module.name>
+        <maven.compiler.release>17</maven.compiler.release>
+        <animal.sniffer.skip>true</animal.sniffer.skip>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>es.construk.sendmail</groupId>
+            <artifactId>sendmail-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>es.construk.sendmail</groupId>
+            <artifactId>sendmail-smtp-jakarta</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <version>${spring.boot3.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <version>${spring.boot3.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId><artifactId>spring-boot-test</artifactId>
+            <version>${spring.boot3.version}</version><scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId><artifactId>assertj-core</artifactId>
+            <version>${assertj.version}</version><scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId><artifactId>junit</artifactId><scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

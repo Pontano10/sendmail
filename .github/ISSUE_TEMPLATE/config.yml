@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Vulnerabilidad de seguridad
+    url: https://github.com/construk/Sendmail/security/advisories
+    about: Consulta SECURITY.md y utiliza un canal privado.
