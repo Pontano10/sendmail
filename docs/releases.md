@@ -46,6 +46,7 @@ Si la publicación falla después de aprobar, consulta el estado en Central y us
 - Las ramas se borran automáticamente al mergear.
 - Actions tiene permisos de solo lectura por defecto y puede crear PR (necesario para el bump).
 - Entorno `maven-central`: ramas `main` y tags `v*`; sus secretos solo están disponibles allí.
+- Todos los jobs usan un runner propio `[self-hosted, Linux, X64]` registrado en este repositorio. Necesita bash, git, curl, python3, la CLI `gh` y Docker accesible para el usuario del runner (Gitleaks e integración con Mailpit); `setup-java` instala los JDK. Con un solo runner los jobs se ejecutan en serie. La matriz ya no incluye Windows.
 
 El perfil `release` por sí solo espera a `validated` y no publica automáticamente. La activación explícita de `central.autoPublish` pertenece al workflow. Para un preflight local sin firma ni subida:
 
