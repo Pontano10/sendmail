@@ -4,14 +4,16 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
- * Retry rules applied by {@link DefaultEmailClient} to each request.
- * By default only failures where the server certainly did not accept the
+ * Retry rules applied by {@link DefaultEmailClient} to each request. The client
+ * uses {@link #defaults()} unless told otherwise: three attempts, waiting 1 s
+ * and then 2 s. Only failures where the server certainly did not accept the
  * message are retried: SMTP 4xx replies and refused connections.
  */
 public final class RetryPolicy {
     /** Upper bound for {@link Builder#maxAttempts(int)}. */
     public static final int MAX_ATTEMPTS = 10;
-    private static final RetryPolicy NONE = new Builder().build();
+    private static final RetryPolicy DEFAULTS = new Builder().build();
+    private static final RetryPolicy NONE = new Builder().maxAttempts(1).build();
 
     private final int maxAttempts;
     private final long initialBackoffMs;
@@ -27,12 +29,17 @@ public final class RetryPolicy {
         this.retryOn = builder.retryOn;
     }
 
+    /** @return the client default: three attempts, 1 s initial backoff doubling up to 30 s */
+    public static RetryPolicy defaults() {
+        return DEFAULTS;
+    }
+
     /** @return policy that sends each request once */
     public static RetryPolicy none() {
         return NONE;
     }
 
-    /** @return builder with one attempt, 1 s initial backoff doubling up to 30 s */
+    /** @return builder starting from {@link #defaults()} */
     public static Builder builder() {
         return new Builder();
     }
@@ -79,7 +86,7 @@ public final class RetryPolicy {
 
     /** Builder for RetryPolicy. */
     public static final class Builder {
-        private int maxAttempts = 1;
+        private int maxAttempts = 3;
         private long initialBackoffMs = 1000;
         private long maxBackoffMs = 30000;
         private double multiplier = 2.0;

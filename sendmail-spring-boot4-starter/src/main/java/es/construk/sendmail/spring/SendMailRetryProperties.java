@@ -2,7 +2,7 @@ package es.construk.sendmail.spring;
 
 /**
  * Spring Boot properties for the sendmail.retry prefix. Unset values keep the
- * RetryPolicy defaults; max-attempts defaults to 1, which disables retries.
+ * RetryPolicy defaults (three attempts); max-attempts=1 disables retries.
  */
 public class SendMailRetryProperties {
     private Integer maxAttempts;

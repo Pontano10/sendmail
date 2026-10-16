@@ -28,7 +28,7 @@ Se eliminan `getCleanupErrors()` y `withCleanupError()`. Ya no hay adjuntos que 
 
 ### Reintentos
 
-Nuevo `RetryPolicy`, desactivado por defecto. Configúralo con `DefaultEmailClient.builder(transport).retryPolicy(...)`, con un bean `RetryPolicy` o con las propiedades `sendmail.retry.*`. Solo reintenta respuestas 4xx y conexiones rechazadas salvo que cambies la condición con `retryOn(...)`.
+El cliente **reintenta por defecto**: hasta 3 intentos por petición con esperas de 1 s y 2 s, solo ante respuestas 4xx y conexiones rechazadas (fallos en los que el servidor seguro que no aceptó el mensaje). Un `send()` que antes fallaba al instante por un error transitorio puede tardar ahora unos 3 s más en devolver el fallo. Cámbialo con `DefaultEmailClient.builder(transport).retryPolicy(...)`, con un bean `RetryPolicy` o con las propiedades `sendmail.retry.*`; `RetryPolicy.none()` o `sendmail.retry.max-attempts=1` lo desactivan.
 
 ### Módulos generados
 

@@ -31,13 +31,15 @@ public class DefaultEmailClient implements EmailClient {
     private final ExecutorService ownedExecutor;
     private final RetryPolicy retryPolicy;
 
-    /** Creates a client with an owned bounded pool for blocking SMTP work.
+    /** Creates a client with an owned bounded pool for blocking SMTP work and
+     * {@link RetryPolicy#defaults()}.
      * @param transport mail transport */
     public DefaultEmailClient(MailTransport transport) {
         this(builder(transport));
     }
 
-    /** @param transport mail transport
+    /** Creates a client with {@link RetryPolicy#defaults()}.
+     * @param transport mail transport
      * @param executor caller-owned executor, preferably dedicated to blocking I/O */
     public DefaultEmailClient(MailTransport transport, Executor executor) {
         this(builder(transport).executor(executor));
@@ -277,7 +279,7 @@ public class DefaultEmailClient implements EmailClient {
     public static final class Builder {
         private final MailTransport transport;
         private Executor executor;
-        private RetryPolicy retryPolicy = RetryPolicy.none();
+        private RetryPolicy retryPolicy = RetryPolicy.defaults();
 
         private Builder(MailTransport transport) {
             this.transport = Objects.requireNonNull(transport, "transport");
@@ -290,7 +292,7 @@ public class DefaultEmailClient implements EmailClient {
             return this;
         }
 
-        /** @param retryPolicy retry rules applied to every request
+        /** @param retryPolicy retry rules applied to every request; {@link RetryPolicy#none()} disables retries
          * @return this builder */
         public Builder retryPolicy(RetryPolicy retryPolicy) {
             this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");

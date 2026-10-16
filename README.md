@@ -97,15 +97,18 @@ try (EmailClient client = new DefaultEmailClient(new SmtpMailTransport(config)))
 
 ### Reintentos
 
-El cliente no reintenta por defecto. Con `RetryPolicy` reintenta cada petición con espera exponencial:
+El cliente reintenta por defecto (`RetryPolicy.defaults()`): hasta 3 intentos por petición, esperando 1 s y después 2 s. En el peor caso un fallo transitorio añade unos 3 s antes de devolver el error. Para cambiarlo:
 
 ```java
 EmailClient client = DefaultEmailClient.builder(new SmtpMailTransport(config))
     .retryPolicy(RetryPolicy.builder()
-        .maxAttempts(3)            // incluye el primer intento; máximo 10
-        .initialBackoffMs(1000)    // 1 s, 2 s, 4 s... hasta maxBackoffMs (30 s)
+        .maxAttempts(5)            // incluye el primer intento; máximo 10
+        .initialBackoffMs(500)     // 0,5 s, 1 s, 2 s... hasta maxBackoffMs (30 s)
         .build())
     .build();
+
+// Sin reintentos:
+DefaultEmailClient.builder(transport).retryPolicy(RetryPolicy.none()).build();
 ```
 
 La condición predeterminada (`RetryPolicy.isTransientFailure`) solo reintenta fallos en los que el servidor seguro que no aceptó el mensaje: respuestas SMTP 4xx (421, 450, 451, 452…) y conexiones rechazadas. Los rechazos 5xx no se reintentan. Si se pierde la conexión durante DATA, el servidor puede haber aceptado el mensaje aunque el cliente no reciba la respuesta; por eso los timeouts de lectura no se reintentan. `retryOn(...)` sustituye la condición, asumiendo el riesgo de duplicados. Interrumpir el hilo detiene la espera y devuelve el último resultado.
@@ -200,7 +203,7 @@ sendmail:
     write-timeout-ms: 10000
     max-messages-per-connection: 100
     debug: false
-  retry:              # opcional; sin max-attempts no se reintenta
+  retry:              # opcional; por defecto 3 intentos (max-attempts: 1 los desactiva)
     max-attempts: 3
     initial-backoff-ms: 1000
     max-backoff-ms: 30000

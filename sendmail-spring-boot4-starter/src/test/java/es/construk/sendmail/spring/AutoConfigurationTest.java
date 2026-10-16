@@ -85,12 +85,16 @@ public class AutoConfigurationTest {
         });
     }
 
-    @Test public void retryIsDisabledByDefaultAndConfigurable() {
+    @Test public void retryIsOnByDefaultAndConfigurable() {
         runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false").run(context -> {
             assertNull(context.getStartupFailure());
             DefaultEmailClient client = (DefaultEmailClient) context.getBean(EmailClient.class);
-            assertEquals(1, client.getRetryPolicy().getMaxAttempts());
+            assertEquals(3, client.getRetryPolicy().getMaxAttempts());
+            assertEquals(1000, client.getRetryPolicy().backoffMs(1));
         });
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false", "sendmail.retry.max-attempts=1")
+                .run(context -> assertEquals(1,
+                        ((DefaultEmailClient) context.getBean(EmailClient.class)).getRetryPolicy().getMaxAttempts()));
         runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false",
                 "sendmail.retry.max-attempts=4", "sendmail.retry.initial-backoff-ms=50",
                 "sendmail.retry.max-backoff-ms=120", "sendmail.retry.multiplier=3").run(context -> {

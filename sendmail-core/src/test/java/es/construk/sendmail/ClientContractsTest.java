@@ -338,6 +338,26 @@ public class ClientContractsTest {
         }
     }
 
+    @Test public void clientsRetryTransientFailuresByDefault() {
+        RetryPolicy defaults = RetryPolicy.defaults();
+        assertEquals(3, defaults.getMaxAttempts());
+        assertEquals(1000, defaults.backoffMs(1));
+        assertEquals(2000, defaults.backoffMs(2));
+        assertTrue(defaults.shouldRetry(EmailResult.failure(451, "try later")));
+        assertFalse(defaults.shouldRetry(EmailResult.failure(550, "no such user")));
+        assertEquals(3, RetryPolicy.builder().build().getMaxAttempts());
+        ExecutorService external = Executors.newSingleThreadExecutor();
+        try (DefaultEmailClient owned = new DefaultEmailClient(r -> null);
+             DefaultEmailClient supplied = new DefaultEmailClient(r -> null, external);
+             DefaultEmailClient built = DefaultEmailClient.builder(r -> null).build();
+             DefaultEmailClient disabled = DefaultEmailClient.builder(r -> null).retryPolicy(RetryPolicy.none()).build()) {
+            assertSame(defaults, owned.getRetryPolicy());
+            assertSame(defaults, supplied.getRetryPolicy());
+            assertSame(defaults, built.getRetryPolicy());
+            assertEquals(1, disabled.getRetryPolicy().getMaxAttempts());
+        } finally { external.shutdownNow(); }
+    }
+
     @Test public void retryPolicyValidatesAndComputesBackoff() {
         RetryPolicy policy = RetryPolicy.builder().maxAttempts(4).initialBackoffMs(100).multiplier(3).maxBackoffMs(500).build();
         assertEquals(100, policy.backoffMs(1));
