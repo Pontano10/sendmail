@@ -98,11 +98,12 @@ public class SmtpContractsTest {
         assertEquals(8, server.getReceivedMessages().length);
     }
 
-    @Test public void malformedAddressesAndUnsupportedBodyFailWithCauseAndCleanup() {
+    @Test public void malformedAddressesAndUnsupportedBodyFailWithCauseAndNeverCloseSources() {
         AtomicInteger closes = new AtomicInteger();
         AttachmentSource source = source(closes, false, false);
         SmtpMailTransport transport = new SmtpMailTransport(config().build());
-        for (EmailRequest invalid : Arrays.asList(null, EmailRequest.builder().build(),
+        assertThrows(EmailValidationException.class, () -> EmailRequest.builder().build());
+        for (EmailRequest invalid : Arrays.asList(null,
                 request().from("invalid").build(), request().to("invalid").build(),
                 request().from("group: user@example.test;").build(),
                 request().replyTo("invalid").build(),
@@ -112,20 +113,27 @@ public class SmtpContractsTest {
             EmailResult result = transport.send(invalid);
             assertFalse(result.isSuccess());
         }
-        assertEquals(1, closes.get());
+        assertEquals(0, closes.get());
         assertEquals(0, server.getReceivedMessages().length);
         assertThrows(NullPointerException.class, () -> new SmtpMailTransport(null));
         EmailResult missingFrom = new SmtpMailTransport(config().defaultFrom(null).build()).send(request().build());
         assertFalse(missingFrom.isSuccess()); assertNotNull(missingFrom.getCause());
     }
 
-    @Test public void cleanupFailuresDoNotConvertAcceptedMailIntoFailure() {
+    @Test public void oneSourceCanBeSharedAndResentBecauseTheTransportNeverClosesIt() throws Exception {
         AtomicInteger closes = new AtomicInteger();
         AttachmentSource source = source(closes, false, true);
-        EmailResult result = new SmtpMailTransport(config().build()).send(request().attachment(source).attachment(source).build());
-        assertTrue(result.getErrorMessage(), result.isSuccess());
-        assertEquals(1, closes.get());
-        assertEquals(1, result.getCleanupErrors().size());
+        EmailRequest shared = request().attachment(source).attachment(source).build();
+        SmtpMailTransport transport = new SmtpMailTransport(config().build());
+        try (MailSession session = transport.openSession()) {
+            assertTrue(session.send(shared).isSuccess());
+            assertTrue(session.send(shared).isSuccess());
+        }
+        assertTrue(transport.send(shared).isSuccess());
+        assertEquals(0, closes.get());
+        assertEquals(3, server.getReceivedMessages().length);
+        Multipart mixed = (Multipart) server.getReceivedMessages()[2].getContent();
+        assertEquals(3, mixed.getCount());
     }
 
     @Test public void brokenStreamsAndBadAttachmentMetadataFailAndCloseSources() {
@@ -133,7 +141,7 @@ public class SmtpContractsTest {
         AttachmentSource broken = source(closes, true, true);
         EmailResult failure = new SmtpMailTransport(config().build()).send(request().attachment(broken).build());
         assertFalse(failure.isSuccess()); assertNotNull(failure.getCause());
-        assertEquals(1, closes.get()); assertEquals(1, failure.getCleanupErrors().size());
+        assertEquals(0, closes.get());
         for (AttachmentSource invalid : Arrays.asList(
                 AttachmentSources.fromBytes(new byte[0], "bad\r\nname", null),
                 AttachmentSources.fromBytes(new byte[0], "name", "text/plain\r\nX-Injected: yes"))) {
@@ -147,7 +155,7 @@ public class SmtpContractsTest {
         assertTrue(result.getErrorMessage(), result.isSuccess());
     }
 
-    @Test public void fatalSourceErrorsStillCloseResourcesAndPreserveTheOriginalError() {
+    @Test public void fatalSourceErrorsPropagateUnchangedWithoutClosingTheSource() {
         AtomicInteger closes = new AtomicInteger();
         AssertionError fatal = new AssertionError("fatal source failure");
         AttachmentSource source = new AttachmentSource() {
@@ -159,8 +167,7 @@ public class SmtpContractsTest {
         AssertionError actual = assertThrows(AssertionError.class, () ->
                 new SmtpMailTransport(config().build()).send(request().attachment(source).build()));
         assertSame(fatal, actual);
-        assertEquals(1, closes.get());
-        assertTrue(actual.getSuppressed().length >= 1);
+        assertEquals(0, closes.get());
     }
 
     @Test public void authenticationWorksAndWrongPasswordRetainsFailure() {

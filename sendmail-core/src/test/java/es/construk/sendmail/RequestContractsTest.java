@@ -48,25 +48,33 @@ public class RequestContractsTest {
         assertThrows(UnsupportedOperationException.class, () -> first.getHeaders().clear());
     }
 
+    private static EmailRequest.Builder valid() { return EmailRequest.builder().to("valid@example.test"); }
+
+    @Test public void requestsNeedAtLeastOneRecipient() {
+        assertThrows(EmailValidationException.class, () -> EmailRequest.builder().subject("none").build());
+        assertThrows(EmailValidationException.class, () -> EmailRequest.builder().to("", " ").cc((String) null).build());
+        assertEquals(1, EmailRequest.builder().bcc("hidden@example.test").build().getBcc().size());
+    }
+
     @Test public void headerInjectionAndReservedHeadersAreRejected() {
         for (String value : Arrays.asList("x\rBcc: hidden@example.test", "x\ny", "x\0y")) {
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().subject(value).build());
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().from(value).build());
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().replyTo(value).build());
+            assertThrows(EmailValidationException.class, () -> valid().subject(value).build());
+            assertThrows(EmailValidationException.class, () -> valid().from(value).build());
+            assertThrows(EmailValidationException.class, () -> valid().replyTo(value).build());
             assertThrows(EmailValidationException.class, () -> EmailRequest.builder().to(value).build());
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().cc(value).build());
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().bcc(value).build());
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().header("X-Test", value).build());
+            assertThrows(EmailValidationException.class, () -> valid().cc(value).build());
+            assertThrows(EmailValidationException.class, () -> valid().bcc(value).build());
+            assertThrows(EmailValidationException.class, () -> valid().header("X-Test", value).build());
         }
         for (String name : Arrays.asList("Bcc", "FROM", "Content-Type", "Subject", "Bad:Name", "", "Bad Name")) {
-            assertThrows(EmailValidationException.class, () -> EmailRequest.builder().header(name, "value").build());
+            assertThrows(EmailValidationException.class, () -> valid().header(name, "value").build());
         }
         Map<String, String> invalid = new HashMap<>();
         invalid.put(null, "value");
-        assertThrows(EmailValidationException.class, () -> EmailRequest.builder().headers(invalid).build());
+        assertThrows(EmailValidationException.class, () -> valid().headers(invalid).build());
         invalid.clear(); invalid.put("X-Test", null);
-        assertThrows(EmailValidationException.class, () -> EmailRequest.builder().headers(invalid).build());
-        EmailRequest.builder().header("X-Test", null).header(null, "x").headers(null).build();
+        assertThrows(EmailValidationException.class, () -> valid().headers(invalid).build());
+        valid().header("X-Test", null).header(null, "x").headers(null).build();
     }
 
     @Test public void byteAttachmentsAreDefensiveAndReopenable() throws Exception {

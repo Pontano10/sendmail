@@ -2,6 +2,7 @@ package es.construk.sendmail.smtp;
 
 import es.construk.sendmail.EmailRequest;
 import es.construk.sendmail.EmailResult;
+import es.construk.sendmail.MailSession;
 import es.construk.sendmail.MailTransport;
 import es.construk.sendmail.TrackingOptions;
 import es.construk.sendmail.internal.SmtpSupport;
@@ -28,22 +29,21 @@ import jakarta.mail.internet.ParameterList;
 import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
+import jakarta.mail.internet.MimePart;
 import java.io.IOException;
 import java.util.List;
-import java.util.ArrayList;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Objects;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
 
 /**
- * SMTP transport implementation using jakarta.mail.
+ * SMTP transport implementation using jakarta.mail. Thread-safe: every
+ * {@link #send(EmailRequest)} uses its own connection, and every session
+ * returned by {@link #openSession()} owns one connection that it reuses.
  */
 public class SmtpMailTransport implements MailTransport {
     private static final String UTF_8 = "utf-8";
     private final SmtpConfig config;
+    private final Session session;
 
     /**
      * Creates a transport with the provided SMTP configuration.
@@ -52,90 +52,126 @@ public class SmtpMailTransport implements MailTransport {
      */
     public SmtpMailTransport(SmtpConfig config) {
         this.config = Objects.requireNonNull(config, "config");
+        this.session = Session.getInstance(SmtpSupport.properties(config), buildAuthenticator(config));
     }
 
     /**
-     * {@inheritDoc}
+     * Sends one message over a dedicated connection.
      */
     @Override
     public EmailResult send(EmailRequest request) {
-        if (request == null) return EmailResult.failure("EmailRequest is required");
-        List<AttachmentSource> sources = request.getAttachments();
-        Transport transport = null;
-        EmailResult result = null;
-        Error fatalFailure = null;
-        List<Throwable> cleanupErrors = new ArrayList<>();
-        try {
-            String from = resolveFrom(request);
-            if (from == null) throw new MessagingException("From address is required");
-            if (request.getTo().isEmpty() && request.getCc().isEmpty() && request.getBcc().isEmpty()) {
-                throw new MessagingException("At least one recipient is required");
+        try (SmtpSession single = new SmtpSession()) {
+            return single.send(request);
+        }
+    }
+
+    /**
+     * Opens a session that keeps its connection between messages. It checks the
+     * connection with NOOP before reuse, reconnects after any failed message and
+     * after {@link SmtpConfig#getMaxMessagesPerConnection()} messages.
+     */
+    @Override
+    public MailSession openSession() {
+        return new SmtpSession();
+    }
+
+    /** One SMTP connection used sequentially. */
+    private final class SmtpSession implements MailSession {
+        private Transport transport;
+        private int sentOnConnection;
+
+        @Override
+        public EmailResult send(EmailRequest request) {
+            if (request == null) return EmailResult.failure("EmailRequest is required");
+            MimeMessage message;
+            try {
+                message = buildMessage(request);
+            } catch (Exception failure) {
+                return EmailResult.failure("SMTP send failed: " + failure.getMessage(), failure);
             }
-            Properties props = SmtpSupport.properties(config);
-            Session session = Session.getInstance(props, buildAuthenticator(config));
-            MimeMessage message = new MimeMessage(session);
-            InternetAddress sender = new InternetAddress(from, true);
-            sender.validate();
-            if (sender.isGroup()) throw new MessagingException("From must be a single mailbox");
-            encodePersonal(sender);
-            message.setFrom(sender);
-            String replyTo = resolveReplyTo(request);
-            if (replyTo != null) message.setReplyTo(parseAddresses(replyTo));
-            addRecipients(message, Message.RecipientType.TO, request.getTo());
-            addRecipients(message, Message.RecipientType.CC, request.getCc());
-            addRecipients(message, Message.RecipientType.BCC, request.getBcc());
-            if (request.getSubject() != null) message.setSubject(request.getSubject(), UTF_8);
-            for (Map.Entry<String, String> header : request.getHeaders().entrySet()) {
-                message.setHeader(header.getKey(), header.getValue());
-            }
-            if (request.isRequestReadReceipt()) {
-                message.setHeader("Disposition-Notification-To", from);
-                message.setHeader("Return-Receipt-To", from);
-            }
-            applyBodyAndAttachments(message, request);
-            // sendMessage() does not save MIME headers or generate Message-ID.
-            message.saveChanges();
-            transport = session.getTransport("smtp");
-            connectTransport(transport, config.getHost(), config);
-            transport.sendMessage(message, message.getAllRecipients());
-            String response = extractServerResponse(transport);
-            result = EmailResult.success(extractStatusCode(response), message.getMessageID(), response);
-        } catch (Exception failure) {
-            int status = transport == null ? 0 : extractStatusCode(extractServerResponse(transport));
-            result = EmailResult.failure(status, "SMTP send failed: " + failure.getMessage(), failure);
-        } catch (Error failure) {
-            fatalFailure = failure;
-        } finally {
-            if (transport != null) {
-                try { transport.close(); }
-                catch (Exception cleanup) { cleanupErrors.add(cleanup); }
-            }
-            Set<AttachmentSource> closed = Collections.newSetFromMap(new IdentityHashMap<AttachmentSource, Boolean>());
-            for (AttachmentSource source : sources) {
-                if (closed.add(source)) {
-                    try { source.close(); }
-                    catch (Exception cleanup) { cleanupErrors.add(cleanup); }
-                }
+            boolean delivered = false;
+            try {
+                Transport connected = connection();
+                connected.sendMessage(message, message.getAllRecipients());
+                sentOnConnection++;
+                delivered = true;
+                String response = extractServerResponse(connected);
+                return EmailResult.success(extractStatusCode(response), message.getMessageID(), response);
+            } catch (Exception failure) {
+                int status = transport == null ? 0 : extractStatusCode(extractServerResponse(transport));
+                return EmailResult.failure(status, "SMTP send failed: " + failure.getMessage(), failure);
+            } finally {
+                // After a failure the protocol state is unknown; the next message reconnects.
+                if (!delivered) disconnect();
             }
         }
-        if (fatalFailure != null) {
-            for (Throwable cleanup : cleanupErrors) fatalFailure.addSuppressed(cleanup);
-            throw fatalFailure;
+
+        private Transport connection() throws MessagingException {
+            if (transport != null && (sentOnConnection >= config.getMaxMessagesPerConnection() || !transport.isConnected())) {
+                disconnect();
+            }
+            if (transport == null) {
+                // Assigned before connecting so a rejected AUTH still exposes the server reply.
+                transport = session.getTransport("smtp");
+                sentOnConnection = 0;
+                if (config.isAuth()) transport.connect(config.getHost(), config.getPort(), config.getUsername(), config.getPassword());
+                else transport.connect(config.getHost(), config.getPort(), null, null);
+            }
+            return transport;
         }
-        for (Throwable cleanup : cleanupErrors) result = result.withCleanupError(cleanup);
-        return result;
+
+        private void disconnect() {
+            if (transport == null) return;
+            try { transport.close(); }
+            catch (MessagingException | RuntimeException ignored) { /* accepted mail stays accepted */ }
+            transport = null;
+            sentOnConnection = 0;
+        }
+
+        @Override
+        public void close() {
+            disconnect();
+        }
+    }
+
+    private MimeMessage buildMessage(EmailRequest request) throws MessagingException, IOException {
+        String from = resolveFrom(request);
+        if (from == null) throw new MessagingException("From address is required");
+        MimeMessage message = new MimeMessage(session);
+        InternetAddress sender = new InternetAddress(from, true);
+        sender.validate();
+        if (sender.isGroup()) throw new MessagingException("From must be a single mailbox");
+        encodePersonal(sender);
+        message.setFrom(sender);
+        String replyTo = resolveReplyTo(request);
+        if (replyTo != null) message.setReplyTo(parseAddresses(replyTo));
+        addRecipients(message, Message.RecipientType.TO, request.getTo());
+        addRecipients(message, Message.RecipientType.CC, request.getCc());
+        addRecipients(message, Message.RecipientType.BCC, request.getBcc());
+        if (request.getSubject() != null) message.setSubject(request.getSubject(), UTF_8);
+        for (Map.Entry<String, String> header : request.getHeaders().entrySet()) {
+            message.setHeader(header.getKey(), header.getValue());
+        }
+        if (request.isRequestReadReceipt()) {
+            message.setHeader("Disposition-Notification-To", from);
+            message.setHeader("Return-Receipt-To", from);
+        }
+        applyBodyAndAttachments(message, request);
+        // sendMessage() does not save MIME headers or generate Message-ID.
+        message.saveChanges();
+        return message;
     }
 
     private void applyBodyAndAttachments(MimeMessage message, EmailRequest request)
             throws MessagingException, IOException {
-        EmailBody body = request.getBody();
         if (request.getAttachments().isEmpty()) {
-            applyBody(message, body, request.getTrackingOptions());
+            fillPart(message, request.getBody(), request.getTrackingOptions());
             return;
         }
 
         MimeMultipart mixed = new MimeMultipart("mixed");
-        MimeBodyPart bodyPart = buildBodyPart(body, request.getTrackingOptions());
+        MimeBodyPart bodyPart = new MimeBodyPart();
+        fillPart(bodyPart, request.getBody(), request.getTrackingOptions());
         mixed.addBodyPart(bodyPart);
 
         for (AttachmentSource source : request.getAttachments()) {
@@ -163,51 +199,19 @@ public class SmtpMailTransport implements MailTransport {
         message.setContent(mixed);
     }
 
-    private void applyBody(MimeMessage message, EmailBody body, TrackingOptions trackingOptions) throws MessagingException {
-        if (body == null) {
-            message.setText("", UTF_8);
-            return;
-        }
-        if (body instanceof PlainTextBody) {
-            message.setText(((PlainTextBody) body).getText(), UTF_8);
-            return;
-        }
-        if (body instanceof HtmlBody) {
-            String html = ((HtmlBody) body).getHtml();
-            html = applyTracking(html, trackingOptions);
-            message.setContent(html, "text/html; charset=" + UTF_8);
-            return;
-        }
-        if (body instanceof AlternativeBody) {
-            Multipart alternative = buildAlternativeMultipart((AlternativeBody) body, trackingOptions);
-            message.setContent(alternative);
-            return;
-        }
-
-        throw new MessagingException("Unsupported email body type");
-    }
-
-    private MimeBodyPart buildBodyPart(EmailBody body, TrackingOptions trackingOptions) throws MessagingException {
-        MimeBodyPart part = new MimeBodyPart();
+    /** Fills a whole message or one body part; both are MimeParts. */
+    private void fillPart(MimePart part, EmailBody body, TrackingOptions trackingOptions) throws MessagingException {
         if (body == null) {
             part.setText("", UTF_8);
-            return part;
-        }
-        if (body instanceof PlainTextBody) {
+        } else if (body instanceof PlainTextBody) {
             part.setText(((PlainTextBody) body).getText(), UTF_8);
-            return part;
+        } else if (body instanceof HtmlBody) {
+            part.setContent(applyTracking(((HtmlBody) body).getHtml(), trackingOptions), "text/html; charset=" + UTF_8);
+        } else if (body instanceof AlternativeBody) {
+            part.setContent(buildAlternativeMultipart((AlternativeBody) body, trackingOptions));
+        } else {
+            throw new MessagingException("Unsupported email body type");
         }
-        if (body instanceof HtmlBody) {
-            String html = applyTracking(((HtmlBody) body).getHtml(), trackingOptions);
-            part.setContent(html, "text/html; charset=" + UTF_8);
-            return part;
-        }
-        if (body instanceof AlternativeBody) {
-            Multipart alternative = buildAlternativeMultipart((AlternativeBody) body, trackingOptions);
-            part.setContent(alternative);
-            return part;
-        }
-        throw new MessagingException("Unsupported email body type");
     }
 
     private Multipart buildAlternativeMultipart(AlternativeBody body, TrackingOptions trackingOptions) throws MessagingException {
@@ -268,14 +272,6 @@ public class SmtpMailTransport implements MailTransport {
                 return new PasswordAuthentication(config.getUsername(), config.getPassword());
             }
         };
-    }
-
-    private void connectTransport(Transport transport, String host, SmtpConfig config) throws MessagingException {
-        if (config.isAuth()) {
-            transport.connect(host, config.getPort(), config.getUsername(), config.getPassword());
-            return;
-        }
-        transport.connect(host, config.getPort(), null, null);
     }
 
     private String extractServerResponse(Transport transport) {

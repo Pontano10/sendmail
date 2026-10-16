@@ -1,9 +1,12 @@
 package es.construk.sendmail.smtp;
 
+import es.construk.sendmail.BatchOptions;
 import es.construk.sendmail.DefaultEmailClient;
 import es.construk.sendmail.EmailClient;
 import es.construk.sendmail.EmailRequest;
 import es.construk.sendmail.EmailResult;
+import es.construk.sendmail.MailSession;
+import es.construk.sendmail.RetryPolicy;
 import es.construk.sendmail.TrackingOptions;
 import es.construk.sendmail.attachment.AttachmentSources;
 import es.construk.sendmail.body.HtmlBody;
@@ -15,6 +18,8 @@ import org.junit.Test;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.util.ArrayList;
+import java.util.List;
 
 public class SmtpMailTransportTest {
     private TestSmtpServer server;
@@ -92,5 +97,103 @@ public class SmtpMailTransportTest {
         Assert.assertTrue(data.contains("From: override@example.com"));
         Assert.assertTrue(data.contains("Content-Disposition: attachment"));
         Assert.assertTrue(data.contains(temp.getName()));
+    }
+
+    private SmtpConfig.Builder plainConfig() {
+        return SmtpConfig.builder().host("127.0.0.1").port(server.getPort())
+                .auth(false).tlsMode(TlsMode.NONE).defaultFrom("default@example.com")
+                .connectionTimeoutMs(2000).readTimeoutMs(2000).writeTimeoutMs(2000);
+    }
+
+    private EmailRequest message(String subject) {
+        return EmailRequest.builder().to("to@example.com").subject(subject).body(new PlainTextBody(subject)).build();
+    }
+
+    @Test
+    public void sessionReusesOneConnectionForSeveralMessages() {
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().build());
+        try (MailSession session = transport.openSession()) {
+            for (int i = 0; i < 3; i++) {
+                EmailResult result = session.send(message("reuse-" + i));
+                Assert.assertTrue(result.getErrorMessage(), result.isSuccess());
+                Assert.assertEquals(250, result.getStatusCode());
+            }
+        }
+        Assert.assertEquals(3, server.messages().size());
+        Assert.assertEquals(1, server.connections());
+    }
+
+    @Test
+    public void sessionReconnectsAfterTheConfiguredMessageCount() {
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().maxMessagesPerConnection(2).build());
+        try (MailSession session = transport.openSession()) {
+            for (int i = 0; i < 5; i++) Assert.assertTrue(session.send(message("limit-" + i)).isSuccess());
+        }
+        Assert.assertEquals(5, server.messages().size());
+        Assert.assertEquals(3, server.connections());
+    }
+
+    @Test
+    public void sessionReconnectsWhenTheServerDroppedAnIdleConnection() {
+        server.dropConnectionAfterEachMessage();
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().build());
+        try (MailSession session = transport.openSession()) {
+            for (int i = 0; i < 3; i++) {
+                EmailResult result = session.send(message("dropped-" + i));
+                Assert.assertTrue(result.getErrorMessage(), result.isSuccess());
+            }
+        }
+        Assert.assertEquals(3, server.messages().size());
+        Assert.assertEquals(3, server.connections());
+    }
+
+    @Test
+    public void transientRejectionReportsStatusAndTheNextMessageUsesAFreshConnection() {
+        server.failNextMailFrom(1);
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().build());
+        try (MailSession session = transport.openSession()) {
+            EmailResult rejected = session.send(message("rejected"));
+            Assert.assertFalse(rejected.isSuccess());
+            Assert.assertEquals(451, rejected.getStatusCode());
+            Assert.assertTrue(RetryPolicy.isTransientFailure(rejected));
+            Assert.assertTrue(session.send(message("accepted")).isSuccess());
+        }
+        Assert.assertEquals(1, server.messages().size());
+        Assert.assertEquals(2, server.connections());
+    }
+
+    @Test
+    public void clientRetriesTransientFailures() {
+        server.failNextMailFrom(2);
+        RetryPolicy retry = RetryPolicy.builder().maxAttempts(3).initialBackoffMs(0).build();
+        try (DefaultEmailClient client = DefaultEmailClient.builder(new SmtpMailTransport(plainConfig().build()))
+                .retryPolicy(retry).build()) {
+            EmailResult result = client.send(message("retried"));
+            Assert.assertTrue(result.getErrorMessage(), result.isSuccess());
+        }
+        Assert.assertEquals(1, server.messages().size());
+        Assert.assertEquals(3, server.connections());
+    }
+
+    @Test
+    public void sequentialBatchUsesASingleConnection() {
+        List<EmailRequest> requests = new ArrayList<>();
+        for (int i = 0; i < 6; i++) requests.add(message("batch-" + i));
+        try (DefaultEmailClient client = new DefaultEmailClient(new SmtpMailTransport(plainConfig().build()))) {
+            List<EmailResult> results = client.sendBatch(requests, BatchOptions.builder().parallelism(1).build());
+            for (EmailResult result : results) Assert.assertTrue(result.getErrorMessage(), result.isSuccess());
+        }
+        Assert.assertEquals(6, server.messages().size());
+        Assert.assertEquals(1, server.connections());
+    }
+
+    @Test
+    public void invalidMessagesFailWithoutOpeningAConnection() {
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().build());
+        try (MailSession session = transport.openSession()) {
+            Assert.assertFalse(session.send(null).isSuccess());
+            Assert.assertFalse(session.send(EmailRequest.builder().to("not an address").build()).isSuccess());
+        }
+        Assert.assertEquals(0, server.connections());
     }
 }

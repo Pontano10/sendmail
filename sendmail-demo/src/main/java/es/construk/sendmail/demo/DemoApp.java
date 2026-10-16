@@ -102,7 +102,7 @@ public final class DemoApp {
     private static void send(EmailClient client, String label, EmailRequest request) {
         EmailResult result = client.send(request);
         System.out.println("[" + label + "] accepted=" + result.isSuccess() + " id=" + result.getMessageId()
-                + " status=" + result.getStatusCode() + " cleanupErrors=" + result.getCleanupErrors().size());
+                + " status=" + result.getStatusCode());
         if (!result.isSuccess()) throw new EmailException(result.getErrorMessage(), result.getCause());
     }
 }
