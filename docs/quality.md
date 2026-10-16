@@ -17,7 +17,7 @@ Comprobaciones locales en Windows con Maven Wrapper 3.9.16 tras reutilizar conex
 
 | Módulo | Unitarias | Líneas | Ramas |
 | --- | ---: | ---: | ---: |
-| core | 35 | 97.58 % | 95.27 % |
+| core | 35 | 97.76 % | 95.27 % |
 | smtp-javax | 23 | 97.65 % | 91.46 % |
 | smtp-jakarta | 23 | 97.65 % | 91.46 % |
 | remote-fs | 8 | 100 % | 100 % |
