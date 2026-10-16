@@ -105,6 +105,15 @@ jobs:
           cache: maven
       - name: Check Docker
         run: docker info
+      - name: Reach published ports from a containerized runner
+        run: |
+          # Inside a runner container, localhost is the container; Mailpit publishes on the Docker host.
+          if [ -f /.dockerenv ] && [ -z "${SENDMAIL_TEST_DOCKER_HOST:-}" ]; then
+            gateway=$(awk '$2 == "00000000" { print $3; exit }' /proc/net/route)
+            host=$(printf '%d.%d.%d.%d' "0x${gateway:6:2}" "0x${gateway:4:2}" "0x${gateway:2:2}" "0x${gateway:0:2}")
+            echo "SENDMAIL_TEST_DOCKER_HOST=$host" >> "$GITHUB_ENV"
+            echo "Using Docker host gateway $host for published ports."
+          fi
       - name: Verify SMTP and STARTTLS against Mailpit
         run: ./mvnw --batch-mode --no-transfer-progress -Pintegration clean verify
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -140,12 +149,20 @@ jobs:
           path: .quality-cache/dependency-check
           key: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-${{ github.run_id }}
           restore-keys: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-
-      - name: Bootstrap empty NVD cache from official feeds
+      - name: Bootstrap empty NVD cache
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
+          # A runner without zstd cannot restore caches saved by GitHub-hosted runners, so this can run once per runner type.
           if [[ ! -s .quality-cache/dependency-check/odc.mv.db ]]; then
-            ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit \
-              '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
-              dependency-check:update-only
+            if [ -n "${NVD_API_KEY:-}" ]; then
+              # The nvd-api-key profile activates from the environment variable.
+              ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit dependency-check:update-only
+            else
+              ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit \
+                '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
+                dependency-check:update-only
+            fi
           fi
       - name: Audit default modules and generate SBOM
         env:
