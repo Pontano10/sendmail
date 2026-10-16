@@ -19,6 +19,7 @@ public class AutoConfigurationTest {
                 "sendmail.smtp.default-reply-to=reply@example.test", "sendmail.smtp.connection-timeout-ms=100",
                 "sendmail.smtp.read-timeout-ms=200", "sendmail.smtp.write-timeout-ms=300",
                 "sendmail.smtp.debug=true", "sendmail.smtp.allow-insecure-authentication=false",
+                "sendmail.smtp.max-messages-per-connection=7",
                 "sendmail.smtp.properties[mail.smtp.localhost]=client.example.test")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -31,6 +32,7 @@ public class AutoConfigurationTest {
                     assertEquals(200, config.getReadTimeoutMs()); assertEquals(300, config.getWriteTimeoutMs());
                     assertEquals("from@example.test", config.getDefaultFrom()); assertEquals("reply@example.test", config.getDefaultReplyTo());
                     assertEquals("client.example.test", config.getProperties().get("mail.smtp.localhost"));
+                    assertEquals(7, config.getMaxMessagesPerConnection());
                     assertTrue(context.getBean(EmailClient.class) instanceof DefaultEmailClient);
                     assertTrue(context.getBean(MailTransport.class) instanceof SmtpMailTransport);
                 });
@@ -80,6 +82,31 @@ public class AutoConfigurationTest {
         configured.withPropertyValues("sendmail.smtp.allow-insecure-authentication=true").run(context -> {
             assertNull(context.getStartupFailure());
             assertTrue(context.getBean(SmtpConfig.class).isAllowInsecureAuthentication());
+        });
+    }
+
+    @Test public void retryIsDisabledByDefaultAndConfigurable() {
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false").run(context -> {
+            assertNull(context.getStartupFailure());
+            DefaultEmailClient client = (DefaultEmailClient) context.getBean(EmailClient.class);
+            assertEquals(1, client.getRetryPolicy().getMaxAttempts());
+        });
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false",
+                "sendmail.retry.max-attempts=4", "sendmail.retry.initial-backoff-ms=50",
+                "sendmail.retry.max-backoff-ms=120", "sendmail.retry.multiplier=3").run(context -> {
+            assertNull(context.getStartupFailure());
+            RetryPolicy policy = ((DefaultEmailClient) context.getBean(EmailClient.class)).getRetryPolicy();
+            assertEquals(4, policy.getMaxAttempts());
+            assertEquals(50, policy.backoffMs(1));
+            assertEquals(120, policy.backoffMs(2));
+        });
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false", "sendmail.retry.max-attempts=0")
+                .run(context -> assertNotNull(context.getStartupFailure()));
+        RetryPolicy custom = RetryPolicy.builder().maxAttempts(2).build();
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false", "sendmail.retry.max-attempts=5")
+                .withBean(RetryPolicy.class, () -> custom).run(context -> {
+            assertNull(context.getStartupFailure());
+            assertSame(custom, ((DefaultEmailClient) context.getBean(EmailClient.class)).getRetryPolicy());
         });
     }
 }

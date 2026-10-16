@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0 — sin publicar
+
+### Cambios incompatibles
+
+- El transporte ya no cierra los adjuntos: quien crea una fuente la cierra. Las peticiones pueden reintentarse y los adjuntos compartirse en un lote.
+- `EmailRequest.Builder.build()` exige al menos un destinatario.
+- `EmailResult` elimina `getCleanupErrors()` y `withCleanupError()`.
+- `sendBatch` usa el executor proporcionado por el consumidor y el hilo llamador trabaja como un worker más.
+
+### Novedades
+
+- `MailTransport.openSession()` y `MailSession`: `SmtpMailTransport` reutiliza una conexión por sesión, la verifica con NOOP, reconecta tras un fallo y cada `maxMessagesPerConnection` mensajes (100 por defecto).
+- Los lotes abren una sesión por worker: 1 000 correos con 4 workers pasan de 1 000 conexiones SMTP a unas 12.
+- `RetryPolicy` con espera exponencial; por defecto reintenta solo respuestas 4xx y conexiones rechazadas. `DefaultEmailClient.builder()` para configurarlo junto al executor.
+- Starters: propiedades `sendmail.smtp.max-messages-per-connection` y `sendmail.retry.*`; un bean `RetryPolicy` propio tiene prioridad.
+- `RemoteAttachmentSource` se documenta como reutilizable: una descarga por fuente para todos los envíos que la usan.
+
+### Mantenimiento
+
+- `sendmail-smtp-javax` se genera desde las fuentes Jakarta y los starters Boot 2/3 compilan las fuentes del starter Boot 4: una sola copia del código.
+- El cuerpo del mensaje y de las partes MIME se construye con un único método.
+- Los workers de lote tienen hilos daemon con nombre (`sendmail-batch-N`).
+
 ## 0.1.0 — 2026-10-07
 
 ### Compatibilidad y distribución

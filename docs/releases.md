@@ -39,8 +39,8 @@ El workflow genera los settings de Maven mediante setup-java. El firmante Bouncy
 El perfil `release` por sí solo espera a `validated` y no publica automáticamente. La activación explícita de `central.autoPublish` pertenece al workflow. Para un preflight local sin firma ni subida:
 
 ```bash
-./mvnw -ntp -Drevision=0.1.0 clean verify
-python3 scripts/check-artifacts.py --version 0.1.0
+./mvnw -ntp -Drevision=0.2.0 clean verify
+python3 scripts/check-artifacts.py --version 0.2.0
 ```
 
 `target/distribution` contiene el payload sin firma y `SHA256SUMS`. El script comprueba versiones resueltas, bytecode Java 8/17, fuentes, Javadoc y textos de licencia; usa un directorio vacío para no mezclar versiones.

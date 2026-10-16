@@ -2,6 +2,27 @@
 
 Evidencia de la revisión del 7 de octubre de 2026. Versión 0.1.0, Windows, Maven Wrapper 3.9.16 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
 
+## Revisión 0.2.0 (16 de octubre de 2026)
+
+Comprobaciones locales en Windows con Maven Wrapper 3.9.16 tras reutilizar conexiones, añadir reintentos y generar los módulos javax y Boot 2/3 desde fuentes compartidas.
+
+| Ejecución | Resultado |
+| --- | --- |
+| JDK 8.0.291, clean verify, perfil spring-boot2 | Core, javax generado, remote-fs, demo y Boot 2 en verde; Animal Sniffer sin hallazgos |
+| JDK 17.0.4.1, clean verify, perfiles spring-boot2,spring-boot3 | Todos los módulos en verde |
+| JDK 21.0.2, clean verify, perfiles spring-boot2,spring-boot3, `mail.mime.charset=US-ASCII` | 106 pruebas unitarias, cero fallos; `check-artifacts.py --version 0.2.0` valida los 22 archivos públicos |
+| Core + Jakarta repetidos 12 veces | Cero fallos en las pruebas de concurrencia, interrupción y reintento |
+
+| Módulo | Unitarias | Líneas | Ramas |
+| --- | ---: | ---: | ---: |
+| core | 34 | 97.58 % | 95.27 % |
+| smtp-javax | 23 | 97.65 % | 91.46 % |
+| smtp-jakarta | 23 | 97.65 % | 91.46 % |
+| remote-fs | 8 | 100 % | 100 % |
+| spring-boot2/3/4-starter | 6 cada uno | 100 % | 95.65 % |
+
+**Pendiente para esta versión:** integración SMTP con Docker (perfil `integration`; Docker no estaba disponible), consumidores Maven externos, demo contra Mailpit y auditoría NVD. La sección siguiente describe la revisión de 0.1.0.
+
 ## Compatibilidad comprobada
 
 | Ejecución | Resultado |

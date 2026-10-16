@@ -66,6 +66,11 @@ public class DefaultEmailClient implements EmailClient {
         return new Builder(transport);
     }
 
+    /** @return retry rules applied to every request */
+    public RetryPolicy getRetryPolicy() {
+        return retryPolicy;
+    }
+
     @Override
     public EmailResult send(EmailRequest request) {
         validateRequest(request);

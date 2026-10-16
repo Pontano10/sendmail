@@ -23,13 +23,13 @@ Las pruebas utilizan Boot 2.7.18 con Spring 5.3.39, Boot 3.5.16 y Boot 4.1.1. La
 
 ## Dependencias
 
-Versión de esta entrega: `0.1.0`. Para Java 8 añade:
+Versión de esta entrega: `0.2.0`. Para Java 8 añade:
 
 ```xml
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-smtp-javax</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -39,7 +39,7 @@ El transporte incluye `sendmail-core` transitivamente. Para Java 17+ sustituye e
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-spring-boot4-starter</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -53,7 +53,7 @@ Si usas varios módulos, importa `sendmail-bom` para alinear sus versiones; desp
     <dependency>
       <groupId>es.construk.sendmail</groupId>
       <artifactId>sendmail-bom</artifactId>
-      <version>0.1.0</version>
+      <version>0.2.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -89,19 +89,33 @@ try (EmailClient client = new DefaultEmailClient(new SmtpMailTransport(config)))
     if (!result.isSuccess()) {
         throw new EmailException(result.getErrorMessage(), result.getCause());
     }
-    // El servidor SMTP ha aceptado el mensaje; revisar también getCleanupErrors().
+    // El servidor SMTP ha aceptado el mensaje.
 }
 ```
 
-`isSuccess()` indica aceptación SMTP, no entrega final ni lectura. `getMessageId()`, `getStatusCode()` y `getServerResponse()` permiten correlacionar el envío. `getCause()` conserva el fallo original; `getCleanupErrors()` informa de problemas de cierre sin cambiar un envío aceptado. No reenvíes un mensaje aceptado solo porque falle la limpieza.
+`isSuccess()` indica aceptación SMTP, no entrega final ni lectura. `getMessageId()`, `getStatusCode()` y `getServerResponse()` permiten correlacionar el envío. `getCause()` conserva el fallo original.
 
-Si se pierde la conexión durante DATA, el servidor puede haber aceptado el mensaje aunque el cliente no reciba la respuesta. La librería no reintenta automáticamente: una política de reintentos debe considerar posibles duplicados y entregas parciales.
+### Reintentos
+
+El cliente no reintenta por defecto. Con `RetryPolicy` reintenta cada petición con espera exponencial:
+
+```java
+EmailClient client = DefaultEmailClient.builder(new SmtpMailTransport(config))
+    .retryPolicy(RetryPolicy.builder()
+        .maxAttempts(3)            // incluye el primer intento; máximo 10
+        .initialBackoffMs(1000)    // 1 s, 2 s, 4 s... hasta maxBackoffMs (30 s)
+        .build())
+    .build();
+```
+
+La condición predeterminada (`RetryPolicy.isTransientFailure`) solo reintenta fallos en los que el servidor seguro que no aceptó el mensaje: respuestas SMTP 4xx (421, 450, 451, 452…) y conexiones rechazadas. Los rechazos 5xx no se reintentan. Si se pierde la conexión durante DATA, el servidor puede haber aceptado el mensaje aunque el cliente no reciba la respuesta; por eso los timeouts de lectura no se reintentan. `retryOn(...)` sustituye la condición, asumiendo el riesgo de duplicados. Interrumpir el hilo detiene la espera y devuelve el último resultado.
 
 ## Configuración y validación
 
 `SmtpConfig.Builder` admite host, puerto, credenciales, `auth`, `tlsMode`, remitente y Reply-To predeterminados, debug y propiedades JavaMail adicionales.
 
 - Puerto válido: 1–65535. Los tres tiempos de espera deben ser positivos; por defecto son 10 000 ms.
+- `maxMessagesPerConnection` (por defecto 100) limita cuántos mensajes envía una sesión por la misma conexión antes de reconectar; véase [lotes](#asincronía-y-lotes).
 - `auth(false)` prevalece aunque haya un username. El valor predeterminado es `true`, que exige username y password.
 - `STARTTLS` es el valor predeterminado: exige TLS y falla si el servidor no lo ofrece. `SSL` cifra desde el inicio. Declara `NONE` explícitamente para SMTP local sin cifrado.
 - AUTH sin TLS se rechaza salvo aceptación explícita mediante `allowInsecureAuthentication(true)`. En Spring corresponde a `allow-insecure-authentication`; úsalo solo en un sandbox aislado.
@@ -109,7 +123,7 @@ Si se pierde la conexión durante DATA, el servidor puede haber aceptado el mens
 - Los campos tipados prevalecen sobre propiedades equivalentes de host, puerto, autenticación, TLS y tiempos de espera. Otras propiedades se conservan, por ejemplo `mail.smtp.ssl.protocols`.
 - Las direcciones se validan antes del envío. Se rechaza CR/LF/NUL en cabeceras y metadatos y no se permite sobrescribir cabeceras estructurales mediante `header()`.
 
-`EmailRequest` permite `from`, `replyTo`, `to`, `cc`, `bcc`, `subject`, `body`, adjuntos, cabeceras adicionales, tracking y solicitud de acuse de lectura. Debe existir al menos un destinatario, también puede ser únicamente CC o BCC.
+`EmailRequest` permite `from`, `replyTo`, `to`, `cc`, `bcc`, `subject`, `body`, adjuntos, cabeceras adicionales, tracking y solicitud de acuse de lectura. `build()` exige al menos un destinatario, que puede ser únicamente CC o BCC, y lanza `EmailValidationException` en caso contrario. El formato de las direcciones lo valida el transporte al enviar.
 
 Los cuerpos son `PlainTextBody`, `HtmlBody` y `AlternativeBody`. Un cuerpo ausente o un texto nulo se convierte en texto vacío. La solicitud de lectura depende del cliente del destinatario. El tracking está desactivado por defecto y requiere una URL HTTP(S); sus parámetros se codifican y el atributo HTML se escapa. Gestiona el consentimiento y la retención de datos en tu aplicación.
 
@@ -125,7 +139,7 @@ import es.construk.sendmail.attachment.AttachmentSources;
 
 Cada `AttachmentSource.openStream()` debe proporcionar un flujo nuevo y reproducible: JavaMail puede abrirlo varias veces. Los arrays se copian al construir la fuente y los archivos locales originales se conservan. Una fuente basada en supplier debe crear un flujo nuevo en cada llamada.
 
-El transporte cierra cada fuente una vez por identidad al terminar, también cuando el envío falla. Una fuente remota pertenece a **una operación de envío**: descarga una instantánea temporal, permite varias lecturas durante ese envío y elimina el temporal al cerrar. Crea otra fuente para cada envío o reintento; no compartas una fuente remota entre peticiones de un lote.
+El transporte **nunca cierra** las fuentes: pertenecen a quien las crea. Así una misma petición puede reintentarse o reenviarse y una fuente puede compartirse entre las peticiones de un lote. Las fuentes de archivo, bytes y supplier no retienen recursos. Una fuente remota descarga una sola vez una instantánea temporal, la reutiliza en todos los envíos y reintentos, y la elimina al cerrarla: ciérrala cuando ya no la necesite ningún envío, por ejemplo con try-with-resources alrededor del lote. Una fuente compartida por envíos concurrentes debe ser thread-safe; las incluidas lo son.
 
 ### remote-fs
 
@@ -136,15 +150,21 @@ import es.construk.fs.RemoteFsClient;
 import es.construk.sendmail.remotefs.RemoteAttachmentSource;
 
 // fs es un RemoteFsClient configurado con un proveedor y una conexión predeterminada.
-RemoteAttachmentSource attachment = new RemoteAttachmentSource(
-    fs, "/ruta/absoluta/informe.pdf", "application/pdf");
+try (RemoteAttachmentSource informe = new RemoteAttachmentSource(
+        fs, "/ruta/absoluta/informe.pdf", "application/pdf")) {
+    List<EmailRequest> requests = new ArrayList<>();
+    for (String to : destinatarios) {
+        requests.add(EmailRequest.builder().to(to).subject("Informe").attachment(informe).build());
+    }
+    client.sendBatch(requests, BatchOptions.defaults()); // una sola descarga
+} // borra la instantánea temporal
 ```
 
 También existe `new RemoteAttachmentSource(path, remoteConnection, mimeType)` para una `RemoteConnection` explícita. El adaptador abre y cierra una sesión de descarga y conserva el cliente proporcionado por el consumidor. Una descarga fallida, omitida o incompleta nunca se adjunta como archivo vacío. Consulta [la migración](docs/migration.md) desde la antigua API `Credentials`.
 
 ## Asincronía y lotes
 
-`sendAsync(request)` devuelve `CompletionStage<EmailResult>`. El cliente predeterminado dispone de hasta ocho hilos y una cola de 256 tareas para trabajo SMTP bloqueante. Al saturarse o cerrar el executor, la etapa termina excepcionalmente con `RejectedExecutionException`. El executor externo pasado al constructor pertenece al consumidor.
+`sendAsync(request)` devuelve `CompletionStage<EmailResult>`. El cliente predeterminado dispone de hasta ocho hilos y una cola de 256 tareas para trabajo SMTP bloqueante. Al saturarse o cerrar el executor, la etapa termina excepcionalmente con `RejectedExecutionException`. El executor externo pasado al constructor o a `builder(...).executor(...)` pertenece al consumidor y ejecuta tanto los envíos asíncronos como los workers de los lotes.
 
 `close()` inicia el cierre del executor interno; las tareas ya aceptadas continúan. Espera las etapas pendientes cuando necesites asegurar su finalización antes de terminar el proceso. El transporte síncrono no posee un executor.
 
@@ -153,9 +173,13 @@ List<EmailResult> results = client.sendBatch(requests,
     BatchOptions.builder().parallelism(4).failFast(true).build());
 ```
 
-El lote devuelve un resultado por petición, en el orden de entrada, y valida todas las peticiones antes de empezar. La ventana de envíos pendientes está limitada por `parallelism`, con un máximo de 64; un valor superior se rechaza. Con `failFast`, un fallo impide programar nuevos envíos; los que ya están en curso conservan su resultado real.
+El lote devuelve un resultado por petición, en el orden de entrada, y valida todas las peticiones antes de empezar. Trabajan como máximo `parallelism` workers (hasta 64; un valor superior se rechaza), y el hilo que llama es uno de ellos. Cada worker abre una sesión del transporte (`MailTransport.openSession()`) y envía por **la misma conexión SMTP** todas las peticiones que toma: comprueba la conexión con NOOP antes de reutilizarla, reconecta tras un fallo y cada `maxMessagesPerConnection` mensajes. 1 000 correos con 4 workers abren unas 12 conexiones en vez de 1 000.
 
-Una interrupción previa impide iniciar envíos. Durante el lote se cancelan las tareas pendientes, se conserva el indicador de interrupción y se diferencia `BATCH_INTERRUPTED` de `BATCH_ABORTED`. Cancelar una tarea no revoca un mensaje que el servidor ya haya recibido.
+Sin executor propio, cada lote usa un pool temporal de hilos `sendmail-batch-N`. Con executor propio, los workers adicionales se ejecutan en él; como el hilo llamador también trabaja, el lote termina aunque esos workers no lleguen a arrancar (por ejemplo, si llamas a `sendBatch` desde un hilo de ese mismo executor saturado).
+
+Con `failFast`, un fallo impide iniciar nuevos envíos; los que ya están en curso conservan su resultado real. Los reintentos de `RetryPolicy` se aplican a cada petición antes de considerarla fallida.
+
+Una interrupción previa impide iniciar envíos. Durante el lote se cancelan las tareas pendientes, se conserva el indicador de interrupción y se diferencia `BATCH_INTERRUPTED` (envío en curso en otro worker) de `BATCH_ABORTED` (no iniciado); la petición que procesaba el hilo llamador conserva el resultado que devolvió el transporte. Cancelar una tarea no revoca un mensaje que el servidor ya haya recibido.
 
 ## Spring Boot
 
@@ -174,14 +198,22 @@ sendmail:
     connection-timeout-ms: 10000
     read-timeout-ms: 10000
     write-timeout-ms: 10000
+    max-messages-per-connection: 100
     debug: false
+  retry:              # opcional; sin max-attempts no se reintenta
+    max-attempts: 3
+    initial-backoff-ms: 1000
+    max-backoff-ms: 30000
+    multiplier: 2.0
 ```
 
-Puedes registrar un `SmtpConfigProvider` para cargar la configuración desde un gestor de secretos. Un bean propio de `SmtpConfig`, `MailTransport` o `EmailClient` tiene prioridad sobre el valor automático. Si proporcionas tu propio transporte o cliente no se exige configuración SMTP innecesaria. Spring cierra el cliente automático al destruir el contexto.
+Puedes registrar un `SmtpConfigProvider` para cargar la configuración desde un gestor de secretos. Un bean propio de `SmtpConfig`, `MailTransport`, `RetryPolicy` o `EmailClient` tiene prioridad sobre el valor automático. Si proporcionas tu propio transporte o cliente no se exige configuración SMTP innecesaria. Spring cierra el cliente automático al destruir el contexto.
 
 ## Desarrollo y pruebas
 
 Usa el Maven Wrapper incluido: fija Maven 3.9.16 y comprueba el SHA-256 de su descarga. En Windows ejecuta `mvnw.cmd`; en Linux/macOS, `./mvnw`. Requiere el JDK de la línea que quieras compilar. La integración requiere Docker CLI y un daemon disponible. El perfil `java17` se activa con JDK 17+ y añade Jakarta y Boot 4. Con JDK 8 el reactor contiene parent, BOM, core, javax, remote-fs y demo.
+
+`sendmail-smtp-jakarta` y `sendmail-spring-boot4-starter` contienen el único código fuente de los transportes y starters. `sendmail-smtp-javax` genera sus fuentes y pruebas durante la build sustituyendo los paquetes `jakarta.mail`/`jakarta.activation`/`org.eclipse.angus.mail` por sus equivalentes `javax`/`com.sun`; los starters Boot 2/3 compilan las fuentes, recursos y pruebas del starter Boot 4 contra su línea de Spring. Edita solo los módulos canónicos y mantén ese código compatible con Java 8.
 
 La API estable de remote-fs se resuelve desde Maven Central, sin credenciales ni un checkout adicional. Spring Boot 2 y 3 se conservan en perfiles explícitos por sus riesgos upstream:
 

@@ -19,6 +19,7 @@ public class SendMailSmtpProperties {
     private Integer connectionTimeoutMs;
     private Integer readTimeoutMs;
     private Integer writeTimeoutMs;
+    private Integer maxMessagesPerConnection;
     private Boolean debug;
     private String defaultFrom;
     private String defaultReplyTo;
@@ -158,6 +159,16 @@ public class SendMailSmtpProperties {
      */
     public void setWriteTimeoutMs(Integer writeTimeoutMs) {
         this.writeTimeoutMs = writeTimeoutMs;
+    }
+
+    /** @return messages a reused connection carries before reconnecting */
+    public Integer getMaxMessagesPerConnection() {
+        return maxMessagesPerConnection;
+    }
+
+    /** @param maxMessagesPerConnection messages per reused connection */
+    public void setMaxMessagesPerConnection(Integer maxMessagesPerConnection) {
+        this.maxMessagesPerConnection = maxMessagesPerConnection;
     }
 
     /**
