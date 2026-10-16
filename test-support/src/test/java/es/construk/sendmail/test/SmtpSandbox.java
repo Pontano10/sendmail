@@ -9,18 +9,30 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-/** Shared integration fixture. Requires Docker CLI and creates only its own container. */
+/**
+ * Shared integration fixture. Requires Docker CLI and creates only its own container.
+ * SENDMAIL_TEST_DOCKER_NETWORK joins Mailpit to that Docker network and addresses it by
+ * container name, for test JVMs that themselves run in a container on that network.
+ * Otherwise ports are published on SENDMAIL_TEST_DOCKER_HOST (default localhost).
+ */
 public final class SmtpSandbox implements AutoCloseable {
     private static final String IMAGE = "axllent/mailpit:v1.31.4@sha256:b68349e3a014b90c5610bfb26b2ae36f3892d7b8cf25ee140c6c71c98d2fcf48";
     private final String name = "sendmail-it-" + UUID.randomUUID();
     private final String host;
+    private final String network;
     private int smtpPort;
     private int apiPort;
     private boolean created;
 
     public SmtpSandbox() {
+        String configuredNetwork = System.getenv("SENDMAIL_TEST_DOCKER_NETWORK");
+        network = configuredNetwork == null || configuredNetwork.trim().isEmpty() ? null : configuredNetwork.trim();
+        if (network != null && !network.matches("[A-Za-z0-9][A-Za-z0-9._-]*")) {
+            throw new IllegalArgumentException("Invalid test Docker network");
+        }
         String configuredHost = System.getenv("SENDMAIL_TEST_DOCKER_HOST");
-        host = configuredHost == null || configuredHost.trim().isEmpty() ? "localhost" : configuredHost.trim();
+        if (network != null) host = name;
+        else host = configuredHost == null || configuredHost.trim().isEmpty() ? "localhost" : configuredHost.trim();
         if (!host.matches("[A-Za-z0-9._:-]+")) throw new IllegalArgumentException("Invalid test Docker host");
     }
 
@@ -29,11 +41,18 @@ public final class SmtpSandbox implements AutoCloseable {
         String bind = "127.0.0.1".equals(host) || "localhost".equals(host) ? "127.0.0.1::" : "::";
         String certificate = "sans:localhost,127.0.0.1," + host;
         created = true;
-        command("docker", "run", "--detach", "--rm", "--name", name,
-                "--publish", bind + "1025", "--publish", bind + "8025",
-                "--env", "MP_SMTP_TLS_CERT=" + certificate, "--env", "MP_SMTP_TLS_KEY=" + certificate, IMAGE);
-        smtpPort = mappedPort(1025);
-        apiPort = mappedPort(8025);
+        if (network != null) {
+            command("docker", "run", "--detach", "--rm", "--name", name, "--network", network,
+                    "--env", "MP_SMTP_TLS_CERT=" + certificate, "--env", "MP_SMTP_TLS_KEY=" + certificate, IMAGE);
+            smtpPort = 1025;
+            apiPort = 8025;
+        } else {
+            command("docker", "run", "--detach", "--rm", "--name", name,
+                    "--publish", bind + "1025", "--publish", bind + "8025",
+                    "--env", "MP_SMTP_TLS_CERT=" + certificate, "--env", "MP_SMTP_TLS_KEY=" + certificate, IMAGE);
+            smtpPort = mappedPort(1025);
+            apiPort = mappedPort(8025);
+        }
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         IOException lastFailure = null;
         while (System.nanoTime() < deadline) {

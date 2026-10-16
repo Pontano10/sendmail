@@ -24,7 +24,7 @@ env:
 
 jobs:
   repository:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,12 +52,11 @@ jobs:
 
   unit:
     needs: repository
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
         java: ['8', '17', '21']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: unit-${{ matrix.os }}-java-${{ matrix.java }}
+          name: unit-java-${{ matrix.java }}
           path: |
             **/target/surefire-reports/TEST-*.xml
             **/target/site/jacoco/
@@ -89,7 +88,7 @@ jobs:
 
   integration:
     needs: repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -106,6 +105,24 @@ jobs:
           cache: maven
       - name: Check Docker
         run: docker info
+      - name: Reach Mailpit from a containerized runner
+        run: |
+          # Inside a runner container, localhost is the container itself and host firewalls may
+          # drop container-to-host traffic. Join Mailpit to the runner's user-defined network instead.
+          if [ -f /.dockerenv ] && [ -z "${SENDMAIL_TEST_DOCKER_HOST:-}${SENDMAIL_TEST_DOCKER_NETWORK:-}" ]; then
+            network=$(docker inspect "$(hostname)" \
+              --format '{{range $name, $settings := .NetworkSettings.Networks}}{{println $name}}{{end}}' 2>/dev/null \
+              | grep -v -x -e bridge -e host -e none | head -n 1 || true)
+            if [ -n "$network" ]; then
+              echo "SENDMAIL_TEST_DOCKER_NETWORK=$network" >> "$GITHUB_ENV"
+              echo "Mailpit joins the runner network $network."
+            else
+              gateway=$(awk '$2 == "00000000" { print $3; exit }' /proc/net/route)
+              host=$(printf '%d.%d.%d.%d' "0x${gateway:6:2}" "0x${gateway:4:2}" "0x${gateway:2:2}" "0x${gateway:0:2}")
+              echo "SENDMAIL_TEST_DOCKER_HOST=$host" >> "$GITHUB_ENV"
+              echo "Using Docker host gateway $host for published ports."
+            fi
+          fi
       - name: Verify SMTP and STARTTLS against Mailpit
         run: ./mvnw --batch-mode --no-transfer-progress -Pintegration clean verify
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -117,8 +134,9 @@ jobs:
 
   dependencies:
     needs: repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: [self-hosted, Linux, X64]
+    # A cold NVD download through the API takes about an hour; warm runs take minutes.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,13 +159,29 @@ jobs:
           path: .quality-cache/dependency-check
           key: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-${{ github.run_id }}
           restore-keys: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-
-      - name: Bootstrap empty NVD cache from official feeds
+      - name: Bootstrap empty NVD cache
+        id: bootstrap
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
+          # A runner without zstd cannot restore caches saved by GitHub-hosted runners, so this can run once per runner type.
           if [[ ! -s .quality-cache/dependency-check/odc.mv.db ]]; then
-            ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit \
-              '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
-              dependency-check:update-only
+            echo "downloaded=true" >> "$GITHUB_OUTPUT"
+            if [ -n "${NVD_API_KEY:-}" ]; then
+              # The nvd-api-key profile activates from the environment variable.
+              ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit dependency-check:update-only
+            else
+              ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit \
+                '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
+                dependency-check:update-only
+            fi
           fi
+      - name: Keep a freshly downloaded NVD database even if the audit fails
+        if: steps.bootstrap.outputs.downloaded == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .quality-cache/dependency-check
+          key: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-${{ github.run_id }}
       - name: Audit default modules and generate SBOM
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
@@ -167,7 +201,7 @@ jobs:
 
   distribution:
     needs: repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,7 +225,7 @@ jobs:
           retention-days: 14
 
   verified:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     needs: [repository, unit, integration, dependencies, distribution]
     if: always()
     steps:

@@ -29,12 +29,25 @@ El workflow genera los settings de Maven mediante setup-java. El firmante Bouncy
 
 ## Publicación
 
-1. Actualiza `revision`, changelog y documentación para la versión `X.Y.Z` (también se acepta `X.Y.Z-SNAPSHOT` como versión de desarrollo previa).
-2. Integra en `main` y espera a que **Verify** termine correctamente para ese mismo commit. Comprueba pruebas, cobertura, auditoría actualizada, Gitleaks y distribución.
-3. Ejecuta **Publish to Maven Central** desde `main` indicando `X.Y.Z`, sin `v` ni `-SNAPSHOT`.
-4. El flujo rechaza versiones o tags existentes, exige Maven 3.9.2+ y JDK 17+, ejecuta pruebas, firma y comprueba los 22 archivos de distribución antes de desplegar.
-5. Central publica con `autoPublish=true` y el flujo espera al estado **published**, hasta 30 minutos. Solo después crea el tag anotado `vX.Y.Z` del commit publicado. El bundle firmado se conserva 30 días como artefacto de Actions.
+Entre releases, `main` declara la siguiente versión de desarrollo `X.Y.Z-SNAPSHOT` y el changelog tiene su sección `## X.Y.Z — sin publicar`.
+
+1. **Preparar.** En un PR, cambia `revision` a `X.Y.Z` (sin `-SNAPSHOT`), completa la sección `## X.Y.Z` del changelog y actualiza la documentación. Para un salto de minor o major, renombra también el encabezado del changelog. Mergea cuando **Verify** esté en verde: `main` exige PR y el check `verified`.
+2. **Borrador automático.** Cuando Verify termina bien en ese commit de `main`, **Prepare release** comprueba que `vX.Y.Z` no existe ni está en Maven Central, construye y valida los 22 archivos y crea un borrador de GitHub Release `vX.Y.Z` con las notas de la sección del changelog y la distribución sin firmar adjunta. Si se mergea otro commit antes de aprobar, el borrador se rehace sobre el nuevo commit.
+3. **Aprobar.** Revisa el borrador en *Releases* y pulsa **Publish release**. Es la aprobación: GitHub crea el tag `vX.Y.Z` sobre el commit verificado. Hasta entonces no se publica nada. El plan actual no admite revisores obligatorios en entornos de repos privados; por eso la aprobación es publicar el borrador.
+4. **Publicar.** **Publish to Maven Central** se lanza con la release publicada. Comprueba que el tag está en `main`, que su `revision` coincide, que Verify pasó en ese commit y que la versión no existe en Central. Después ejecuta pruebas, firma, valida y despliega con `autoPublish=true`, esperando el estado **published** hasta 30 minutos. El entorno `maven-central` acepta despliegues desde `main` y desde tags `v*`.
+5. **Cerrar.** El flujo sustituye los adjuntos de la release por la distribución publicada, añade el enlace a Central y abre un PR `chore/next-X.Y.(Z+1)-SNAPSHOT`. Ese PR fecha la entrada del changelog y abre la sección de la siguiente versión. Como los PR creados con `GITHUB_TOKEN` no lanzan workflows, el flujo ejecuta Verify sobre esa rama para obtener el check obligatorio. Mergéalo.
 6. Verifica las coordenadas públicas, checksums, firmas y la resolución desde un consumidor con caché vacía, sin credenciales ni repositorios adicionales. Java 8 debe resolver javax; Java 17+ debe resolver Jakarta y Boot 4.
+
+Si la publicación falla después de aprobar, consulta el estado en Central y usa **Re-run failed jobs** en la misma ejecución. Para repetirla completa, ejecuta **Publish to Maven Central** manualmente desde `main` con la versión: solo funciona si la GitHub Release `vX.Y.Z` ya está publicada.
+
+### Ajustes del repositorio
+
+- `main` protegida: requiere PR, el check `verified` actualizado con `main` y conversaciones resueltas; prohíbe force-push y borrado. Los administradores pueden saltársela en una emergencia.
+- Las ramas se borran automáticamente al mergear.
+- Actions tiene permisos de solo lectura por defecto y puede crear PR (necesario para el bump).
+- Entorno `maven-central`: ramas `main` y tags `v*`; sus secretos solo están disponibles allí.
+- Todos los jobs usan un runner propio `[self-hosted, Linux, X64]` registrado en este repositorio. Necesita bash, git, curl, python3, la CLI `gh` y Docker accesible para el usuario del runner (Gitleaks e integración con Mailpit); `setup-java` instala los JDK. Con un solo runner los jobs se ejecutan en serie.
+- El workflow **Windows** comprueba todos los módulos con `mvnw.cmd` y JDK 21 en un runner `[self-hosted, Windows, X64]`, que puede estar apagado. Es informativo: no forma parte de `verified` ni condiciona Prepare release o la publicación, y no usa secretos. Ese runner debe ejecutarse como servicio con un usuario local sin privilegios de administrador; retíralo si el repositorio pasa a ser público o admite PR de terceros.
 
 El perfil `release` por sí solo espera a `validated` y no publica automáticamente. La activación explícita de `central.autoPublish` pertenece al workflow. Para un preflight local sin firma ni subida:
 

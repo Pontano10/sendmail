@@ -1,0 +1,48 @@
+name: Windows
+
+# Informational Windows check on a self-hosted runner that may be offline.
+# Kept out of Verify so a waiting Windows job never delays the required
+# `verified` check, Prepare release or publication. No secrets are used.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Verify all modules with the Windows wrapper
+        # Exercises mvnw.cmd, Windows paths, CRLF checkouts and the platform charset.
+        run: .\mvnw.cmd --batch-mode --no-transfer-progress '-Dmail.mime.charset=US-ASCII' '-Pspring-boot2,spring-boot3' clean verify
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: windows-java-21
+          path: |
+            **/target/surefire-reports/TEST-*.xml
+            **/target/site/jacoco/
+          retention-days: 7

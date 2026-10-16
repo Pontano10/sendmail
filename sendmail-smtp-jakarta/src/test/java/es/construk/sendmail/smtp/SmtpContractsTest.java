@@ -21,12 +21,27 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class SmtpContractsTest {
     private GreenMail server;
+    private Thread.UncaughtExceptionHandler previousHandler;
     @Before public void start() {
+        previousHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
+            // GreenMail's connection threads ("smtp:..."/"smtps:...") report the connections that the
+            // negative tests abort on purpose: rejected certificates and DATA cut short by a failing source.
+            if (thread.getName().startsWith("smtp")) return;
+            if (previousHandler != null) previousHandler.uncaughtException(thread, failure);
+            else {
+                System.err.print("Exception in thread \"" + thread.getName() + "\" ");
+                failure.printStackTrace();
+            }
+        });
         server = new GreenMail(new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_SMTP));
         server.withConfiguration(GreenMailConfiguration.aConfig().withDisabledAuthentication());
         server.start();
     }
-    @After public void stop() { server.stop(); }
+    @After public void stop() {
+        server.stop();
+        Thread.setDefaultUncaughtExceptionHandler(previousHandler);
+    }
     private SmtpConfig.Builder config() {
         return SmtpConfig.builder().host("127.0.0.1").port(server.getSmtp().getPort())
                 .auth(false).tlsMode(TlsMode.NONE).defaultFrom("sender@example.test").connectionTimeoutMs(1000).readTimeoutMs(1000).writeTimeoutMs(1000);
