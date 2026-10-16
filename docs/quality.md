@@ -12,6 +12,8 @@ Comprobaciones locales en Windows con Maven Wrapper 3.9.16 tras reutilizar conex
 | JDK 17.0.4.1, clean verify, perfiles spring-boot2,spring-boot3 | Todos los módulos en verde |
 | JDK 21.0.2, clean verify, perfiles spring-boot2,spring-boot3, `mail.mime.charset=US-ASCII` | 106 pruebas unitarias, cero fallos; `check-artifacts.py --version 0.2.0` valida los 22 archivos públicos |
 | Core + Jakarta repetidos 12 veces | Cero fallos en las pruebas de concurrencia, interrupción y reintento |
+| JDK 21.0.2, perfiles spring-boot2,spring-boot3,integration; Docker 23.0.5 | 4 integraciones SMTP contra Mailpit en verde |
+| Integración javax (JDK 8.0.291) y Jakarta (JDK 21.0.2) | 3 + 3 en verde, incluido un lote de 7 mensajes por STARTTLS con `maxMessagesPerConnection(2)` y 2 workers |
 
 | Módulo | Unitarias | Líneas | Ramas |
 | --- | ---: | ---: | ---: |
@@ -21,7 +23,7 @@ Comprobaciones locales en Windows con Maven Wrapper 3.9.16 tras reutilizar conex
 | remote-fs | 8 | 100 % | 100 % |
 | spring-boot2/3/4-starter | 6 cada uno | 100 % | 95.65 % |
 
-**Pendiente para esta versión:** integración SMTP con Docker (perfil `integration`; Docker no estaba disponible), consumidores Maven externos, demo contra Mailpit y auditoría NVD. La sección siguiente describe la revisión de 0.1.0.
+**Pendiente para esta versión:** consumidores Maven externos, demo contra Mailpit y auditoría NVD. La sección siguiente describe la revisión de 0.1.0.
 
 ## Compatibilidad comprobada
 
