@@ -135,7 +135,8 @@ jobs:
   dependencies:
     needs: repository
     runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 60
+    # A cold NVD download through the API takes about an hour; warm runs take minutes.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,11 +160,13 @@ jobs:
           key: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-${{ github.run_id }}
           restore-keys: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-
       - name: Bootstrap empty NVD cache
+        id: bootstrap
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           # A runner without zstd cannot restore caches saved by GitHub-hosted runners, so this can run once per runner type.
           if [[ ! -s .quality-cache/dependency-check/odc.mv.db ]]; then
+            echo "downloaded=true" >> "$GITHUB_OUTPUT"
             if [ -n "${NVD_API_KEY:-}" ]; then
               # The nvd-api-key profile activates from the environment variable.
               ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit dependency-check:update-only
@@ -173,6 +176,12 @@ jobs:
                 dependency-check:update-only
             fi
           fi
+      - name: Keep a freshly downloaded NVD database even if the audit fails
+        if: steps.bootstrap.outputs.downloaded == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .quality-cache/dependency-check
+          key: nvd-${{ runner.os }}-${{ steps.audit-version.outputs.version }}-${{ github.run_id }}
       - name: Audit default modules and generate SBOM
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
