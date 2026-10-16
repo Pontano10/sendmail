@@ -14,6 +14,7 @@
     <description>Spring Boot 3 starter for SendMail using jakarta.mail transport.</description>
     <properties>
         <automatic.module.name>es.construk.sendmail.spring.boot3.starter</automatic.module.name>
+        <starter.canonical>${project.basedir}/../sendmail-spring-boot4-starter</starter.canonical>
         <maven.compiler.release>17</maven.compiler.release>
         <animal.sniffer.skip>true</animal.sniffer.skip>
     </properties>
@@ -55,4 +56,23 @@
             <groupId>junit</groupId><artifactId>junit</artifactId><version>${junit.version}</version><scope>test</scope>
         </dependency>
     </dependencies>
+    <!-- Sources, resources and tests are shared with the Boot 4 starter; this module only pins its Boot line. -->
+    <build><plugins><plugin>
+        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+            <execution>
+                <id>shared-starter-sources</id><phase>generate-sources</phase>
+                <goals><goal>add-source</goal><goal>add-resource</goal></goals>
+                <configuration>
+                    <sources><source>${starter.canonical}/src/main/java</source></sources>
+                    <resources><resource><directory>${starter.canonical}/src/main/resources</directory></resource></resources>
+                </configuration>
+            </execution>
+            <execution>
+                <id>shared-starter-tests</id><phase>generate-test-sources</phase>
+                <goals><goal>add-test-source</goal></goals>
+                <configuration><sources><source>${starter.canonical}/src/test/java</source></sources></configuration>
+            </execution>
+        </executions>
+    </plugin></plugins></build>
 </project>
