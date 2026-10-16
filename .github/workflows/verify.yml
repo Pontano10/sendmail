@@ -105,14 +105,23 @@ jobs:
           cache: maven
       - name: Check Docker
         run: docker info
-      - name: Reach published ports from a containerized runner
+      - name: Reach Mailpit from a containerized runner
         run: |
-          # Inside a runner container, localhost is the container; Mailpit publishes on the Docker host.
-          if [ -f /.dockerenv ] && [ -z "${SENDMAIL_TEST_DOCKER_HOST:-}" ]; then
-            gateway=$(awk '$2 == "00000000" { print $3; exit }' /proc/net/route)
-            host=$(printf '%d.%d.%d.%d' "0x${gateway:6:2}" "0x${gateway:4:2}" "0x${gateway:2:2}" "0x${gateway:0:2}")
-            echo "SENDMAIL_TEST_DOCKER_HOST=$host" >> "$GITHUB_ENV"
-            echo "Using Docker host gateway $host for published ports."
+          # Inside a runner container, localhost is the container itself and host firewalls may
+          # drop container-to-host traffic. Join Mailpit to the runner's user-defined network instead.
+          if [ -f /.dockerenv ] && [ -z "${SENDMAIL_TEST_DOCKER_HOST:-}${SENDMAIL_TEST_DOCKER_NETWORK:-}" ]; then
+            network=$(docker inspect "$(hostname)" \
+              --format '{{range $name, $settings := .NetworkSettings.Networks}}{{println $name}}{{end}}' 2>/dev/null \
+              | grep -v -x -e bridge -e host -e none | head -n 1 || true)
+            if [ -n "$network" ]; then
+              echo "SENDMAIL_TEST_DOCKER_NETWORK=$network" >> "$GITHUB_ENV"
+              echo "Mailpit joins the runner network $network."
+            else
+              gateway=$(awk '$2 == "00000000" { print $3; exit }' /proc/net/route)
+              host=$(printf '%d.%d.%d.%d' "0x${gateway:6:2}" "0x${gateway:4:2}" "0x${gateway:2:2}" "0x${gateway:0:2}")
+              echo "SENDMAIL_TEST_DOCKER_HOST=$host" >> "$GITHUB_ENV"
+              echo "Using Docker host gateway $host for published ports."
+            fi
           fi
       - name: Verify SMTP and STARTTLS against Mailpit
         run: ./mvnw --batch-mode --no-transfer-progress -Pintegration clean verify
