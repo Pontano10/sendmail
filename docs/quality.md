@@ -1,6 +1,6 @@
 # Comprobaciones de calidad
 
-Evidencia de la revisión del 7 de octubre de 2026. Versión 0.1.0, Windows, Maven Wrapper 3.9.16 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
+Evidencia de las revisiones de 0.2.0 (16 de octubre de 2026) y 0.1.0 (7 de octubre de 2026), en Windows con Maven Wrapper 3.9.16 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
 
 ## Revisión 0.2.0 (16 de octubre de 2026)
 
@@ -23,7 +23,7 @@ Comprobaciones locales en Windows con Maven Wrapper 3.9.16 tras reutilizar conex
 | remote-fs | 8 | 100 % | 100 % |
 | spring-boot2/3/4-starter | 6 cada uno | 100 % | 95.65 % |
 
-**Pendiente para esta versión:** consumidores Maven externos, demo contra Mailpit y auditoría NVD. La sección siguiente describe la revisión de 0.1.0.
+La auditoría NVD de 0.2.0 pasa en el CI del runner self-hosted (Verify #19 sobre `main`, commit `ef58468`, junto con unitarias JDK 8/17/21 e integración). **Pendiente para esta versión:** consumidores Maven externos y demo contra Mailpit. La sección siguiente describe la revisión de 0.1.0.
 
 ## Compatibilidad comprobada
 
