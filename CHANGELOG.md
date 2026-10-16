@@ -24,6 +24,7 @@
 - El cuerpo del mensaje y de las partes MIME se construye con un único método.
 - Los workers de lote tienen hilos daemon con nombre (`sendmail-batch-N`).
 - Releases: tras Verify en `main` con una versión `X.Y.Z` se prepara un borrador de GitHub Release; publicarlo aprueba la release, crea el tag, despliega en Maven Central, adjunta la distribución y abre el PR a la siguiente `-SNAPSHOT`.
+- CI: todos los jobs se ejecutan en un runner self-hosted Linux y la integración une Mailpit a la red Docker del runner (`SENDMAIL_TEST_DOCKER_NETWORK`). Un workflow Windows informativo, fuera de `verified`, comprueba los módulos en un runner Windows propio.
 
 ## 0.1.0 — 2026-10-07
 
