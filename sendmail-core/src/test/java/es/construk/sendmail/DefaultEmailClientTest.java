@@ -64,9 +64,9 @@ public class DefaultEmailClientTest {
     }
 
     @Test(expected = EmailValidationException.class)
-    public void sendRequiresRecipients() {
+    public void sendRequiresARequest() {
         MailTransport transport = request -> EmailResult.success(250, "id", "OK");
         DefaultEmailClient client = new DefaultEmailClient(transport);
-        client.send(EmailRequest.builder().subject("no recipients").build());
+        client.send(null);
     }
 }

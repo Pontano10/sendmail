@@ -86,6 +86,34 @@ public class SmtpMailTransportIT {
         Assert.assertTrue(waitForMessagesContaining(subject, 6000L).contains(subject));
     }
 
+    @Test
+    public void reusedStartTlsConnectionsDeliverAWholeBatch() throws Exception {
+        String prefix = "it-batch-" + System.nanoTime() + "-";
+        // Two messages per connection forces reconnects mid-batch; NOOP checks run over TLS.
+        SmtpConfig config = SmtpConfig.builder().host(MAILPIT.getHost())
+                .port(MAILPIT.getMappedPort(SMTP_PORT)).auth(false)
+                .defaultFrom("sender@example.test").tlsMode(TlsMode.STARTTLS)
+                .property("mail.smtp.ssl.trust", MAILPIT.getHost())
+                .maxMessagesPerConnection(2).build();
+        java.util.List<EmailRequest> requests = new java.util.ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            requests.add(EmailRequest.builder().to("recipient@example.test").subject(prefix + i)
+                    .body(new es.construk.sendmail.body.PlainTextBody("batch " + i)).build());
+        }
+        try (DefaultEmailClient client = new DefaultEmailClient(new SmtpMailTransport(config))) {
+            java.util.List<EmailResult> results = client.sendBatch(requests,
+                    es.construk.sendmail.BatchOptions.builder().parallelism(2).build());
+            for (EmailResult result : results) {
+                if (!result.isSuccess()) throw new AssertionError(result.getErrorMessage(), result.getCause());
+                Assert.assertEquals(250, result.getStatusCode());
+            }
+        }
+        String payload = waitForMessagesContaining(prefix + 6, 6000L);
+        for (int i = 0; i < 7; i++) {
+            Assert.assertTrue("Missing batch message " + i, payload.contains(prefix + i));
+        }
+    }
+
     private String waitForMessagesContaining(String marker, long timeoutMs) throws Exception {
         long deadline = System.currentTimeMillis() + timeoutMs;
         String lastPayload = "";

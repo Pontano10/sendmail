@@ -10,7 +10,10 @@ import java.nio.file.Path;
 
 /**
  * Reopenable remote attachment with a lazily downloaded temporary snapshot.
- * A source belongs to one send operation; close() is terminal and idempotent.
+ * The file is downloaded once and reused by every send, retry or batch request
+ * that references this source; it is thread-safe. Transports never close it:
+ * close it when no send needs it any more. close() is terminal and idempotent,
+ * and deletes the snapshot.
  */
 public final class RemoteAttachmentSource implements AttachmentSource {
     private final RemoteCopyClient copyClient;

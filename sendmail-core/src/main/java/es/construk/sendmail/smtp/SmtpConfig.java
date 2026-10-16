@@ -18,6 +18,7 @@ public final class SmtpConfig {
     private final int connectionTimeoutMs;
     private final int readTimeoutMs;
     private final int writeTimeoutMs;
+    private final int maxMessagesPerConnection;
     private final boolean debug;
     private final String defaultFrom;
     private final String defaultReplyTo;
@@ -35,6 +36,7 @@ public final class SmtpConfig {
         this.connectionTimeoutMs = builder.connectionTimeoutMs;
         this.readTimeoutMs = builder.readTimeoutMs;
         this.writeTimeoutMs = builder.writeTimeoutMs;
+        this.maxMessagesPerConnection = builder.maxMessagesPerConnection;
         this.debug = builder.debug;
         this.defaultFrom = builder.defaultFrom;
         this.defaultReplyTo = builder.defaultReplyTo;
@@ -120,6 +122,13 @@ public final class SmtpConfig {
     }
 
     /**
+     * @return messages a reused connection carries before reconnecting
+     */
+    public int getMaxMessagesPerConnection() {
+        return maxMessagesPerConnection;
+    }
+
+    /**
      * @return true to enable JavaMail debug
      */
     public boolean isDebug() {
@@ -175,6 +184,7 @@ public final class SmtpConfig {
         private int connectionTimeoutMs = 10000;
         private int readTimeoutMs = 10000;
         private int writeTimeoutMs = 10000;
+        private int maxMessagesPerConnection = 100;
         private boolean debug;
         private String defaultFrom;
         private String defaultReplyTo;
@@ -292,6 +302,18 @@ public final class SmtpConfig {
         }
 
         /**
+         * Limits how many messages one session sends over a connection before
+         * reconnecting. Many servers close connections after a fixed count.
+         *
+         * @param maxMessagesPerConnection positive message count (default 100)
+         * @return this builder
+         */
+        public Builder maxMessagesPerConnection(int maxMessagesPerConnection) {
+            this.maxMessagesPerConnection = maxMessagesPerConnection;
+            return this;
+        }
+
+        /**
          * Enables JavaMail debug logs.
          *
          * @param debug true to enable debug
@@ -368,6 +390,9 @@ public final class SmtpConfig {
             }
             if (connectionTimeoutMs <= 0 || readTimeoutMs <= 0 || writeTimeoutMs <= 0) {
                 throw new IllegalArgumentException("SMTP timeouts must be positive");
+            }
+            if (maxMessagesPerConnection < 1) {
+                throw new IllegalArgumentException("SMTP maxMessagesPerConnection must be positive");
             }
             if (auth && (username == null || username.trim().isEmpty() || password == null)) {
                 throw new IllegalArgumentException("SMTP username and password are required when auth is enabled");

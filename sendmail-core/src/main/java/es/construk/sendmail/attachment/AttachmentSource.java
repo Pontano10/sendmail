@@ -5,9 +5,10 @@ import java.io.InputStream;
 
 /**
  * Reopenable attachment content source. Each openStream() must return a fresh
- * stream at its beginning; JavaMail may open it more than once. The SMTP
- * transport closes the source after every attempted send, including failure.
- * Stateful sources must not be shared between concurrent sends.
+ * stream at its beginning; JavaMail may open it more than once, and retries
+ * open it again. Transports never close sources: the creator closes a source
+ * that holds resources once every send using it has finished. A source shared
+ * by concurrent sends, as in a batch, must be thread-safe; the built-in ones are.
  */
 public interface AttachmentSource extends AutoCloseable {
     /**

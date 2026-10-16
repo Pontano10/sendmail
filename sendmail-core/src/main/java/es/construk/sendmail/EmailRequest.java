@@ -12,6 +12,8 @@ import java.util.Map;
 
 /**
  * Immutable email request with recipients, body, headers and attachments.
+ * Attachment sources are referenced, not owned: whoever creates a source that
+ * holds resources closes it after the last send or retry that uses it.
  */
 public final class EmailRequest {
     private final String from;
@@ -335,8 +337,12 @@ public final class EmailRequest {
          * Builds the immutable EmailRequest.
          *
          * @return email request
+         * @throws EmailValidationException if there is no recipient or a field contains CR, LF or NUL
          */
         public EmailRequest build() {
+            if (to.isEmpty() && cc.isEmpty() && bcc.isEmpty()) {
+                throw new EmailValidationException("At least one recipient is required (to, cc, or bcc)");
+            }
             HeaderValidation.value(from, "From");
             HeaderValidation.value(replyTo, "Reply-To");
             HeaderValidation.value(subject, "Subject");

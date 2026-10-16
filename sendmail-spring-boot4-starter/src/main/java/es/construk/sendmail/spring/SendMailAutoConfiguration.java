@@ -3,6 +3,7 @@ package es.construk.sendmail.spring;
 import es.construk.sendmail.DefaultEmailClient;
 import es.construk.sendmail.EmailClient;
 import es.construk.sendmail.MailTransport;
+import es.construk.sendmail.RetryPolicy;
 import es.construk.sendmail.smtp.SmtpConfig;
 import es.construk.sendmail.smtp.SmtpMailTransport;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
  * Spring Boot auto-configuration for SendMail components.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(SendMailAutoConfiguration.SmtpProperties.class)
+@EnableConfigurationProperties({SendMailAutoConfiguration.SmtpProperties.class, SendMailAutoConfiguration.RetryProperties.class})
 @ConditionalOnClass({EmailClient.class, SmtpMailTransport.class})
 @ConditionalOnMissingBean(EmailClient.class)
 public class SendMailAutoConfiguration {
@@ -59,12 +60,34 @@ public class SendMailAutoConfiguration {
      * Creates the default EmailClient bean.
      *
      * @param transport mail transport
+     * @param retryPolicy optional user-defined retry policy, which takes precedence over properties
+     * @param retry bound retry properties
      * @return email client
      */
     @Bean
     @ConditionalOnMissingBean
-    public EmailClient emailClient(MailTransport transport) {
-        return new DefaultEmailClient(transport);
+    public EmailClient emailClient(MailTransport transport, ObjectProvider<RetryPolicy> retryPolicy, RetryProperties retry) {
+        RetryPolicy policy = retryPolicy.getIfAvailable();
+        return DefaultEmailClient.builder(transport)
+                .retryPolicy(policy != null ? policy : buildRetryPolicy(retry))
+                .build();
+    }
+
+    private RetryPolicy buildRetryPolicy(RetryProperties properties) {
+        RetryPolicy.Builder builder = RetryPolicy.builder();
+        if (properties.getMaxAttempts() != null) {
+            builder.maxAttempts(properties.getMaxAttempts());
+        }
+        if (properties.getInitialBackoffMs() != null) {
+            builder.initialBackoffMs(properties.getInitialBackoffMs());
+        }
+        if (properties.getMaxBackoffMs() != null) {
+            builder.maxBackoffMs(properties.getMaxBackoffMs());
+        }
+        if (properties.getMultiplier() != null) {
+            builder.multiplier(properties.getMultiplier());
+        }
+        return builder.build();
     }
 
     private SmtpConfig buildFromProperties(SmtpProperties properties) {
@@ -99,6 +122,9 @@ public class SendMailAutoConfiguration {
         if (properties.getWriteTimeoutMs() != null) {
             builder.writeTimeoutMs(properties.getWriteTimeoutMs());
         }
+        if (properties.getMaxMessagesPerConnection() != null) {
+            builder.maxMessagesPerConnection(properties.getMaxMessagesPerConnection());
+        }
         if (properties.getDebug() != null) {
             builder.debug(properties.getDebug());
         }
@@ -119,5 +145,12 @@ public class SendMailAutoConfiguration {
      */
     @ConfigurationProperties(prefix = "sendmail.smtp")
     public static class SmtpProperties extends SendMailSmtpProperties {
+    }
+
+    /**
+     * Properties holder bound from sendmail.retry.*.
+     */
+    @ConfigurationProperties(prefix = "sendmail.retry")
+    public static class RetryProperties extends SendMailRetryProperties {
     }
 }
