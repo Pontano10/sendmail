@@ -23,13 +23,13 @@ Las pruebas utilizan Boot 2.7.18 con Spring 5.3.39, Boot 3.5.16 y Boot 4.1.1. La
 
 ## Dependencias
 
-Versión de esta entrega: `0.2.0`. Para Java 8 añade:
+Versión de esta entrega: `0.2.1`. Para Java 8 añade:
 
 ```xml
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-smtp-javax</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 
@@ -39,7 +39,7 @@ El transporte incluye `sendmail-core` transitivamente. Para Java 17+ sustituye e
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-spring-boot4-starter</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 
@@ -53,7 +53,7 @@ Si usas varios módulos, importa `sendmail-bom` para alinear sus versiones; desp
     <dependency>
       <groupId>es.construk.sendmail</groupId>
       <artifactId>sendmail-bom</artifactId>
-      <version>0.2.0</version>
+      <version>0.2.1</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
