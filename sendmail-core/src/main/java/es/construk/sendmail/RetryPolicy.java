@@ -5,9 +5,10 @@ import java.util.function.Predicate;
 
 /**
  * Retry rules applied by {@link DefaultEmailClient} to each request. The client
- * uses {@link #defaults()} unless told otherwise: three attempts, waiting 1 s
- * and then 2 s. Only failures where the server certainly did not accept the
- * message are retried: SMTP 4xx replies and refused connections.
+ * uses {@link #defaults()} unless told otherwise: three attempts, waiting
+ * about 1 s and then 2 s (each wait varies by up to 20 % so that clients do not
+ * retry in lockstep). Only failures where the server certainly did not accept
+ * the message are retried: SMTP 4xx replies and refused connections.
  */
 public final class RetryPolicy {
     /** Upper bound for {@link Builder#maxAttempts(int)}. */
@@ -19,6 +20,7 @@ public final class RetryPolicy {
     private final long initialBackoffMs;
     private final long maxBackoffMs;
     private final double multiplier;
+    private final double jitter;
     private final Predicate<EmailResult> retryOn;
 
     private RetryPolicy(Builder builder) {
@@ -26,6 +28,7 @@ public final class RetryPolicy {
         this.initialBackoffMs = builder.initialBackoffMs;
         this.maxBackoffMs = builder.maxBackoffMs;
         this.multiplier = builder.multiplier;
+        this.jitter = builder.jitter;
         this.retryOn = builder.retryOn;
     }
 
@@ -84,12 +87,29 @@ public final class RetryPolicy {
         return (long) Math.min(delay, maxBackoffMs);
     }
 
+    /** @return fraction (0 to 1) by which each wait may vary around {@link #backoffMs(int)} */
+    public double getJitter() {
+        return jitter;
+    }
+
+    /**
+     * @param retry 1 for the wait before the second attempt, 2 before the third, ...
+     * @param random uniform value in [0, 1), for example from {@code ThreadLocalRandom}
+     * @return {@link #backoffMs(int)} varied by up to {@link #getJitter()} in either
+     *         direction, never above the maximum backoff
+     */
+    public long delayMs(int retry, double random) {
+        double varied = backoffMs(retry) * (1.0 + jitter * (2.0 * random - 1.0));
+        return (long) Math.max(0.0, Math.min(varied, maxBackoffMs));
+    }
+
     /** Builder for RetryPolicy. */
     public static final class Builder {
         private int maxAttempts = 3;
         private long initialBackoffMs = 1000;
         private long maxBackoffMs = 30000;
         private double multiplier = 2.0;
+        private double jitter = 0.2;
         private Predicate<EmailResult> retryOn = RetryPolicy::isTransientFailure;
 
         private Builder() { }
@@ -122,6 +142,13 @@ public final class RetryPolicy {
             return this;
         }
 
+        /** @param jitter fraction (0 to 1) by which each wait may vary; 0 makes waits exact
+         * @return this builder */
+        public Builder jitter(double jitter) {
+            this.jitter = jitter;
+            return this;
+        }
+
         /**
          * Replaces the retry condition. Retrying failures that may have been
          * accepted, such as read timeouts, can deliver duplicates.
@@ -144,6 +171,9 @@ public final class RetryPolicy {
             }
             if (!(multiplier >= 1.0) || Double.isInfinite(multiplier)) {
                 throw new IllegalArgumentException("Retry multiplier must be a finite value of at least 1");
+            }
+            if (!(jitter >= 0.0 && jitter <= 1.0)) {
+                throw new IllegalArgumentException("Retry jitter must be between 0 and 1");
             }
             return new RetryPolicy(this);
         }

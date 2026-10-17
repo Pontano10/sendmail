@@ -1,5 +1,6 @@
 package es.construk.sendmail.spring;
 
+import es.construk.sendmail.CircuitBreakerPolicy;
 import es.construk.sendmail.DefaultEmailClient;
 import es.construk.sendmail.EmailClient;
 import es.construk.sendmail.MailTransport;
@@ -18,7 +19,8 @@ import org.springframework.context.annotation.Configuration;
  * Spring Boot auto-configuration for SendMail components.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({SendMailAutoConfiguration.SmtpProperties.class, SendMailAutoConfiguration.RetryProperties.class})
+@EnableConfigurationProperties({SendMailAutoConfiguration.SmtpProperties.class, SendMailAutoConfiguration.RetryProperties.class,
+        SendMailAutoConfiguration.CircuitBreakerProperties.class})
 @ConditionalOnClass({EmailClient.class, SmtpMailTransport.class})
 @ConditionalOnMissingBean(EmailClient.class)
 public class SendMailAutoConfiguration {
@@ -62,15 +64,35 @@ public class SendMailAutoConfiguration {
      * @param transport mail transport
      * @param retryPolicy optional user-defined retry policy, which takes precedence over properties
      * @param retry bound retry properties
+     * @param circuitBreakerPolicy optional user-defined circuit breaker, which takes precedence over properties
+     * @param circuitBreaker bound circuit-breaker properties
      * @return email client
      */
     @Bean
     @ConditionalOnMissingBean
-    public EmailClient emailClient(MailTransport transport, ObjectProvider<RetryPolicy> retryPolicy, RetryProperties retry) {
+    public EmailClient emailClient(MailTransport transport, ObjectProvider<RetryPolicy> retryPolicy, RetryProperties retry,
+                                   ObjectProvider<CircuitBreakerPolicy> circuitBreakerPolicy,
+                                   CircuitBreakerProperties circuitBreaker) {
         RetryPolicy policy = retryPolicy.getIfAvailable();
+        CircuitBreakerPolicy breaker = circuitBreakerPolicy.getIfAvailable();
         return DefaultEmailClient.builder(transport)
                 .retryPolicy(policy != null ? policy : buildRetryPolicy(retry))
+                .circuitBreaker(breaker != null ? breaker : buildCircuitBreakerPolicy(circuitBreaker))
                 .build();
+    }
+
+    private CircuitBreakerPolicy buildCircuitBreakerPolicy(CircuitBreakerProperties properties) {
+        CircuitBreakerPolicy.Builder builder = CircuitBreakerPolicy.builder();
+        if (properties.getEnabled() != null) {
+            builder.enabled(properties.getEnabled());
+        }
+        if (properties.getFailureThreshold() != null) {
+            builder.failureThreshold(properties.getFailureThreshold());
+        }
+        if (properties.getOpenDurationMs() != null) {
+            builder.openDurationMs(properties.getOpenDurationMs());
+        }
+        return builder.build();
     }
 
     private RetryPolicy buildRetryPolicy(RetryProperties properties) {
@@ -86,6 +108,9 @@ public class SendMailAutoConfiguration {
         }
         if (properties.getMultiplier() != null) {
             builder.multiplier(properties.getMultiplier());
+        }
+        if (properties.getJitter() != null) {
+            builder.jitter(properties.getJitter());
         }
         return builder.build();
     }
@@ -152,5 +177,12 @@ public class SendMailAutoConfiguration {
      */
     @ConfigurationProperties(prefix = "sendmail.retry")
     public static class RetryProperties extends SendMailRetryProperties {
+    }
+
+    /**
+     * Properties holder bound from sendmail.circuit-breaker.*.
+     */
+    @ConfigurationProperties(prefix = "sendmail.circuit-breaker")
+    public static class CircuitBreakerProperties extends SendMailCircuitBreakerProperties {
     }
 }
