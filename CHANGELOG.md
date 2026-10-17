@@ -8,6 +8,10 @@
 - Las esperas entre reintentos varían hasta un 20 % por defecto (`RetryPolicy.Builder.jitter`, propiedad `sendmail.retry.jitter`).
 - Corte tras fallos seguidos (`CircuitBreakerPolicy`), activo por defecto: tras 5 fallos seguidos de red o 4xx, los envíos terminan al momento con `CIRCUIT_OPEN` durante 30 s y después se prueba un intento. Se configura con `DefaultEmailClient.Builder.circuitBreaker`, un bean `CircuitBreakerPolicy` o las propiedades `sendmail.circuit-breaker.*`, y se desactiva con `CircuitBreakerPolicy.disabled()`. `isCircuitOpen()` permite usarlo en health checks.
 
+### Mantenimiento
+
+- Actualiza las dependencias Maven y las acciones de GitHub propuestas por Dependabot.
+
 ## 0.2.0 — 2026-10-16
 
 ### Cambios incompatibles
