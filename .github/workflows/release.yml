@@ -129,8 +129,8 @@ jobs:
           java-version: '21'
           cache: maven
           server-id: central
-          server-username: CENTRAL_USERNAME
-          server-password: CENTRAL_PASSWORD
+          server-username-env-var: CENTRAL_USERNAME
+          server-password-env-var: CENTRAL_PASSWORD
       - name: Sign and publish all library modules
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
