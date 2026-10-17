@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.2.1 — sin publicar
+## 0.2.2 — sin publicar
+
+- Sin cambios todavía.
+
+## 0.2.1 — 2026-10-17
 
 ### Novedades
 
