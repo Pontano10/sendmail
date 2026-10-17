@@ -18,7 +18,7 @@
     </properties>
     <dependencyManagement>
         <dependencies>
-            <dependency><groupId>net.bytebuddy</groupId><artifactId>byte-buddy</artifactId><version>1.14.18</version></dependency>
+            <dependency><groupId>net.bytebuddy</groupId><artifactId>byte-buddy</artifactId><version>1.18.15</version></dependency>
             <!-- Last public Spring 5.3 patch line; Boot 2 remains a legacy target. -->
             <dependency>
                 <groupId>org.springframework</groupId>
