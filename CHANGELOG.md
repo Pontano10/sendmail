@@ -2,7 +2,11 @@
 
 ## 0.2.1 — sin publicar
 
-- Sin cambios todavía.
+### Novedades
+
+- `sendAsync` espera entre reintentos con un temporizador interno: una petición que espera su reintento no ocupa hilos del pool. Cancelar el future o cerrar el cliente detiene los reintentos pendientes.
+- Las esperas entre reintentos varían hasta un 20 % por defecto (`RetryPolicy.Builder.jitter`, propiedad `sendmail.retry.jitter`).
+- Corte tras fallos seguidos (`CircuitBreakerPolicy`), activo por defecto: tras 5 fallos seguidos de red o 4xx, los envíos terminan al momento con `CIRCUIT_OPEN` durante 30 s y después se prueba un intento. Se configura con `DefaultEmailClient.Builder.circuitBreaker`, un bean `CircuitBreakerPolicy` o las propiedades `sendmail.circuit-breaker.*`, y se desactiva con `CircuitBreakerPolicy.disabled()`. `isCircuitOpen()` permite usarlo en health checks.
 
 ## 0.2.0 — 2026-10-16
 

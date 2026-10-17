@@ -97,13 +97,14 @@ try (EmailClient client = new DefaultEmailClient(new SmtpMailTransport(config)))
 
 ### Reintentos
 
-El cliente reintenta por defecto (`RetryPolicy.defaults()`): hasta 3 intentos por petición, esperando 1 s y después 2 s. En el peor caso un fallo transitorio añade unos 3 s antes de devolver el error. Para cambiarlo:
+El cliente reintenta por defecto (`RetryPolicy.defaults()`): hasta 3 intentos por petición, esperando unos 1 s y después unos 2 s. Cada espera varía hasta un 20 % (`jitter`) para que varios clientes no reintenten a la vez. En el peor caso un fallo transitorio añade unos 3 s antes de devolver el error. Para cambiarlo:
 
 ```java
 EmailClient client = DefaultEmailClient.builder(new SmtpMailTransport(config))
     .retryPolicy(RetryPolicy.builder()
         .maxAttempts(5)            // incluye el primer intento; máximo 10
         .initialBackoffMs(500)     // 0,5 s, 1 s, 2 s... hasta maxBackoffMs (30 s)
+        .jitter(0.1)               // variación de cada espera; 0 la hace exacta
         .build())
     .build();
 
@@ -112,6 +113,24 @@ DefaultEmailClient.builder(transport).retryPolicy(RetryPolicy.none()).build();
 ```
 
 La condición predeterminada (`RetryPolicy.isTransientFailure`) solo reintenta fallos en los que el servidor seguro que no aceptó el mensaje: respuestas SMTP 4xx (421, 450, 451, 452…) y conexiones rechazadas. Los rechazos 5xx no se reintentan. Si se pierde la conexión durante DATA, el servidor puede haber aceptado el mensaje aunque el cliente no reciba la respuesta; por eso los timeouts de lectura no se reintentan. `retryOn(...)` sustituye la condición, asumiendo el riesgo de duplicados. Interrumpir el hilo detiene la espera y devuelve el último resultado.
+
+En `sendAsync` cada intento se ejecuta en el executor, pero la espera entre intentos la gestiona un temporizador interno: una petición que espera su reintento no ocupa ningún hilo del pool. Cancelar el `CompletableFuture` o cerrar el cliente detiene los reintentos pendientes; al cerrar, esas peticiones terminan con su último resultado. En `send` y en los lotes la espera ocurre en el hilo que envía.
+
+### Corte tras fallos seguidos
+
+Si el servidor SMTP cae, el cliente deja de llamarlo durante un tiempo en lugar de acumular timeouts y reintentos (`CircuitBreakerPolicy.defaults()`). Tras 5 intentos seguidos que fallan por red o con una respuesta 4xx, el circuito se abre 30 s. Mientras está abierto, cada envío termina al momento con `getErrorMessage()` igual a `DefaultEmailClient.CIRCUIT_OPEN`, sin contactar con el servidor y sin reintentos. Pasado ese tiempo se deja pasar un intento de prueba: si funciona se vuelve a la normalidad; si falla, se abre otra vez. Cualquier respuesta que demuestre que el servidor está accesible (un envío correcto o un rechazo 5xx de un mensaje concreto) reinicia la cuenta. `isCircuitOpen()` sirve para un health check.
+
+```java
+DefaultEmailClient.builder(transport)
+    .circuitBreaker(CircuitBreakerPolicy.builder()
+        .failureThreshold(3)       // fallos seguidos que abren el circuito
+        .openDurationMs(60000)     // tiempo abierto antes del intento de prueba
+        .build())
+    .build();
+
+// Sin corte:
+DefaultEmailClient.builder(transport).circuitBreaker(CircuitBreakerPolicy.disabled()).build();
+```
 
 ## Configuración y validación
 
@@ -208,9 +227,14 @@ sendmail:
     initial-backoff-ms: 1000
     max-backoff-ms: 30000
     multiplier: 2.0
+    jitter: 0.2
+  circuit-breaker:    # opcional; por defecto abre tras 5 fallos seguidos durante 30 s
+    enabled: true
+    failure-threshold: 5
+    open-duration-ms: 30000
 ```
 
-Puedes registrar un `SmtpConfigProvider` para cargar la configuración desde un gestor de secretos. Un bean propio de `SmtpConfig`, `MailTransport`, `RetryPolicy` o `EmailClient` tiene prioridad sobre el valor automático. Si proporcionas tu propio transporte o cliente no se exige configuración SMTP innecesaria. Spring cierra el cliente automático al destruir el contexto.
+Puedes registrar un `SmtpConfigProvider` para cargar la configuración desde un gestor de secretos. Un bean propio de `SmtpConfig`, `MailTransport`, `RetryPolicy`, `CircuitBreakerPolicy` o `EmailClient` tiene prioridad sobre el valor automático. Si proporcionas tu propio transporte o cliente no se exige configuración SMTP innecesaria. Spring cierra el cliente automático al destruir el contexto.
 
 ## Desarrollo y pruebas
 

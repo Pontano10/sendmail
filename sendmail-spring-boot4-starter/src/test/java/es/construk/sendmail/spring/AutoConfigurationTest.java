@@ -113,4 +113,34 @@ public class AutoConfigurationTest {
             assertSame(custom, ((DefaultEmailClient) context.getBean(EmailClient.class)).getRetryPolicy());
         });
     }
+
+    @Test public void circuitBreakerAndJitterAreConfigurable() {
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false").run(context -> {
+            DefaultEmailClient client = (DefaultEmailClient) context.getBean(EmailClient.class);
+            assertEquals(CircuitBreakerPolicy.defaults().getFailureThreshold(),
+                    client.getCircuitBreakerPolicy().getFailureThreshold());
+            assertTrue(client.getCircuitBreakerPolicy().isEnabled());
+            assertEquals(0.2, client.getRetryPolicy().getJitter(), 0.0);
+        });
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false",
+                "sendmail.circuit-breaker.failure-threshold=3", "sendmail.circuit-breaker.open-duration-ms=1500",
+                "sendmail.retry.jitter=0").run(context -> {
+            assertNull(context.getStartupFailure());
+            DefaultEmailClient client = (DefaultEmailClient) context.getBean(EmailClient.class);
+            assertEquals(3, client.getCircuitBreakerPolicy().getFailureThreshold());
+            assertEquals(1500, client.getCircuitBreakerPolicy().getOpenDurationMs());
+            assertEquals(0.0, client.getRetryPolicy().getJitter(), 0.0);
+        });
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false",
+                "sendmail.circuit-breaker.enabled=false").run(context ->
+                assertFalse(((DefaultEmailClient) context.getBean(EmailClient.class))
+                        .getCircuitBreakerPolicy().isEnabled()));
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false",
+                "sendmail.circuit-breaker.failure-threshold=0").run(context -> assertNotNull(context.getStartupFailure()));
+        CircuitBreakerPolicy custom = CircuitBreakerPolicy.builder().failureThreshold(9).build();
+        runner.withPropertyValues("sendmail.smtp.host=host", "sendmail.smtp.auth=false",
+                "sendmail.circuit-breaker.failure-threshold=3")
+                .withBean(CircuitBreakerPolicy.class, () -> custom).run(context -> assertSame(custom,
+                        ((DefaultEmailClient) context.getBean(EmailClient.class)).getCircuitBreakerPolicy()));
+    }
 }
