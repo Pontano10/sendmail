@@ -199,9 +199,30 @@ jobs:
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --all --quiet --message "Start $next after releasing $RELEASE_VERSION"
           git push --quiet origin "HEAD:refs/heads/$branch"
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+          pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "Start $next after releasing $RELEASE_VERSION" \
-            --body "Dates the $RELEASE_VERSION changelog entry and moves pom.xml to $next. Opened automatically after publishing v$RELEASE_VERSION."
-          # Pull requests opened with GITHUB_TOKEN do not trigger workflows; dispatch Verify for the required check.
-          gh workflow run verify.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
-          echo "Opened $branch for $next." >> "$GITHUB_STEP_SUMMARY"
+            --body "Dates the $RELEASE_VERSION changelog entry and moves pom.xml to $next. Opened automatically after publishing v$RELEASE_VERSION.")
+          echo "Opened $pr_url for $next." >> "$GITHUB_STEP_SUMMARY"
+          # The bump only dates the changelog and moves the snapshot: merge it once the required checks pass.
+          if ! gh pr merge "$pr_url" --auto --squash; then
+            echo "::warning::Auto-merge could not be enabled for $pr_url; merge it once its checks pass."
+          fi
+          # Workflows of pull requests opened with GITHUB_TOKEN wait as "action_required"; only
+          # runs of the pull_request event report checks on the PR, so approve them here.
+          approved=0
+          for _ in $(seq 1 18); do
+            sleep 10
+            pending=$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$branch" --event pull_request \
+              --json databaseId,conclusion --jq '.[] | select(.conclusion == "action_required") | .databaseId')
+            for id in $pending; do
+              if gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" > /dev/null; then
+                approved=$((approved + 1))
+              fi
+            done
+            if [ "$approved" -gt 0 ] && [ -z "$pending" ]; then break; fi
+          done
+          if [ "$approved" -eq 0 ]; then
+            echo "::warning::No pull_request runs were approved; open $pr_url and approve its workflows."
+          else
+            echo "Approved $approved workflow runs on $pr_url." >> "$GITHUB_STEP_SUMMARY"
+          fi

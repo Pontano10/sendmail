@@ -167,14 +167,11 @@ jobs:
           # A runner without zstd cannot restore caches saved by GitHub-hosted runners, so this can run once per runner type.
           if [[ ! -s .quality-cache/dependency-check/odc.mv.db ]]; then
             echo "downloaded=true" >> "$GITHUB_OUTPUT"
-            if [ -n "${NVD_API_KEY:-}" ]; then
-              # The nvd-api-key profile activates from the environment variable.
-              ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit dependency-check:update-only
-            else
-              ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit \
-                '-DnvdDatafeedUrl=https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{0}.json.gz' \
-                dependency-check:update-only
-            fi
+            # The nvd-api-key profile activates from the environment variable, so an empty
+            # one (Dependabot runs get no secrets) is dropped and the API is used anonymously.
+            # The legacy JSON feeds now return 404.
+            if [ -z "${NVD_API_KEY:-}" ]; then unset NVD_API_KEY; fi
+            ./mvnw --batch-mode --no-transfer-progress -N -Pdependency-audit dependency-check:update-only
           fi
       - name: Keep a freshly downloaded NVD database even if the audit fails
         if: steps.bootstrap.outputs.downloaded == 'true'
@@ -185,9 +182,12 @@ jobs:
       - name: Audit default modules and generate SBOM
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-        run: >-
-          ./mvnw --batch-mode --no-transfer-progress -Psbom,dependency-audit
-          -DnvdValidForHours=0 -DskipTests package dependency-check:aggregate
+        run: |
+          # Dependabot runs receive no repository secrets. An empty variable would still
+          # activate the nvd-api-key profile, so drop it and update anonymously.
+          if [ -z "${NVD_API_KEY:-}" ]; then unset NVD_API_KEY; fi
+          ./mvnw --batch-mode --no-transfer-progress -Psbom,dependency-audit \
+            -DnvdValidForHours=0 -DskipTests package dependency-check:aggregate
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
