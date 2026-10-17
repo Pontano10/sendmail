@@ -23,7 +23,16 @@ Comprobaciones locales en Windows con Maven Wrapper 3.9.16 tras reutilizar conex
 | remote-fs | 8 | 100 % | 100 % |
 | spring-boot2/3/4-starter | 6 cada uno | 100 % | 95.65 % |
 
-La auditoría NVD de 0.2.0 pasa en el CI del runner self-hosted (Verify #19 sobre `main`, commit `ef58468`, junto con unitarias JDK 8/17/21 e integración). **Pendiente para esta versión:** consumidores Maven externos y demo contra Mailpit. La sección siguiente describe la revisión de 0.1.0.
+La auditoría NVD de 0.2.0 pasa en el CI del runner self-hosted (Verify #19 sobre `main`, commit `ef58468`, junto con unitarias JDK 8/17/21 e integración).
+
+Tras la publicación, el 17 de octubre de 2026, dos consumidores externos resolvieron 0.2.0 desde Maven Central con un repositorio local vacío y sin mirrors, y enviaron correo a Mailpit 1.31.4:
+
+| Consumidor | Resultado |
+| --- | --- |
+| JDK 8.0.291: BOM, `sendmail-smtp-javax` y `sendmail-remote-fs` (con `remote-fs-api` 0.1.0) | Lote de 3 mensajes aceptado; un `RemoteAttachmentSource` compartido se descargó una sola vez; asunto con «España» y dos adjuntos por mensaje intactos |
+| JDK 17.0.4.1: Spring Boot 4.1.1, BOM y `sendmail-spring-boot4-starter` | `EmailClient` autoconfigurado desde `sendmail.smtp.*`; mensaje HTML aceptado |
+
+La demo del tag `v0.2.0` (`SENDMAIL_DEMO_MODE=all`, JDK 21.0.2) envió sus seis ejemplos a Mailpit con respuesta 250, con los adjuntos y destinatarios CC esperados. La sección siguiente describe la revisión de 0.1.0.
 
 ## Compatibilidad comprobada
 
