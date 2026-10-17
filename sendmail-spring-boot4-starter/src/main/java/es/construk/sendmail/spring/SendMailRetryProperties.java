@@ -9,6 +9,7 @@ public class SendMailRetryProperties {
     private Long initialBackoffMs;
     private Long maxBackoffMs;
     private Double multiplier;
+    private Double jitter;
 
     /** @return total attempts per request, including the first */
     public Integer getMaxAttempts() {
@@ -48,5 +49,15 @@ public class SendMailRetryProperties {
     /** @param multiplier growth factor between waits, at least 1 */
     public void setMultiplier(Double multiplier) {
         this.multiplier = multiplier;
+    }
+
+    /** @return fraction (0 to 1) by which each wait may vary */
+    public Double getJitter() {
+        return jitter;
+    }
+
+    /** @param jitter fraction (0 to 1) by which each wait may vary; 0 makes waits exact */
+    public void setJitter(Double jitter) {
+        this.jitter = jitter;
     }
 }

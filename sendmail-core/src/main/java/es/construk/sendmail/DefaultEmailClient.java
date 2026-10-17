@@ -6,12 +6,15 @@ import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,14 +25,25 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
  * Thread-safe client when its transport and attachment sources are thread-safe.
  * The caller owns a supplied executor, which then runs both async sends and
  * batch workers. Without one, async sends use a bounded owned pool and each
- * batch uses a temporary pool.
+ * batch uses a temporary pool. Waits between asynchronous retries run on an
+ * internal timer, so no worker thread sleeps; a circuit breaker stops calling
+ * a server that keeps failing (see {@link CircuitBreakerPolicy}).
  */
 public class DefaultEmailClient implements EmailClient {
+    /** Error message of results refused locally because the circuit breaker is open. */
+    public static final String CIRCUIT_OPEN = "CIRCUIT_OPEN";
     private static final int DEFAULT_WORKERS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
     private final MailTransport transport;
     private final Executor executor;
     private final ExecutorService ownedExecutor;
     private final RetryPolicy retryPolicy;
+    private final CircuitBreakerPolicy circuitBreakerPolicy;
+    private final Circuit circuit;
+    private final ScheduledThreadPoolExecutor retryTimer;
+    /** Async sends waiting for a retry, with the result to report if the client closes first. */
+    private final ConcurrentHashMap<CompletableFuture<EmailResult>, EmailResult> waitingRetries =
+            new ConcurrentHashMap<>();
+    private volatile boolean closed;
 
     /** Creates a client with an owned bounded pool for blocking SMTP work and
      * {@link RetryPolicy#defaults()}.
@@ -48,6 +62,10 @@ public class DefaultEmailClient implements EmailClient {
     private DefaultEmailClient(Builder builder) {
         this.transport = builder.transport;
         this.retryPolicy = builder.retryPolicy;
+        this.circuitBreakerPolicy = builder.circuitBreakerPolicy;
+        this.circuit = new Circuit(builder.circuitBreakerPolicy);
+        this.retryTimer = new ScheduledThreadPoolExecutor(1, threads("sendmail-retry"));
+        this.retryTimer.setRemoveOnCancelPolicy(true);
         if (builder.executor != null) {
             this.executor = builder.executor;
             this.ownedExecutor = null;
@@ -73,26 +91,85 @@ public class DefaultEmailClient implements EmailClient {
         return retryPolicy;
     }
 
+    /** @return circuit-breaker rules shared by every send of this client */
+    public CircuitBreakerPolicy getCircuitBreakerPolicy() {
+        return circuitBreakerPolicy;
+    }
+
+    /** @return true while sends are refused with {@link #CIRCUIT_OPEN}, for example for a health check */
+    public boolean isCircuitOpen() {
+        return circuit.isOpen();
+    }
+
     @Override
     public EmailResult send(EmailRequest request) {
         validateRequest(request);
         return deliver(transport::send, request);
     }
 
+    /**
+     * Runs each attempt on the executor and waits between attempts on an
+     * internal timer, so a retrying request holds no thread while it waits.
+     * Cancelling the returned future or closing the client stops further retries.
+     */
     @Override
     public CompletionStage<EmailResult> sendAsync(EmailRequest request) {
-        try { return CompletableFuture.supplyAsync(() -> send(request), executor); }
-        catch (RejectedExecutionException rejected) {
-            CompletableFuture<EmailResult> future = new CompletableFuture<>();
-            future.completeExceptionally(rejected);
-            return future;
+        CompletableFuture<EmailResult> future = new CompletableFuture<>();
+        submitAttempt(request, 1, null, future);
+        return future;
+    }
+
+    /**
+     * Shuts down the internally owned async pool and the retry timer. Accepted
+     * attempts continue; async sends waiting for a retry complete at once with
+     * their last result. Supplied executors remain caller-owned.
+     */
+    @Override
+    public void close() {
+        closed = true;
+        retryTimer.shutdownNow();
+        for (CompletableFuture<EmailResult> waiting : waitingRetries.keySet()) {
+            EmailResult last = waitingRetries.remove(waiting);
+            if (last != null) waiting.complete(last);
+        }
+        if (ownedExecutor != null) ownedExecutor.shutdown();
+    }
+
+    private void submitAttempt(EmailRequest request, int attemptNumber, EmailResult previous,
+                               CompletableFuture<EmailResult> future) {
+        try {
+            executor.execute(() -> runAttempt(request, attemptNumber, future));
+        } catch (RejectedExecutionException rejected) {
+            if (previous == null) future.completeExceptionally(rejected);
+            else future.complete(previous);
         }
     }
 
-    /** Shuts down only the internally owned async pool; supplied executors remain caller-owned. */
-    @Override
-    public void close() {
-        if (ownedExecutor != null) ownedExecutor.shutdown();
+    private void runAttempt(EmailRequest request, int attemptNumber, CompletableFuture<EmailResult> future) {
+        if (future.isDone()) return;
+        try {
+            if (attemptNumber == 1) validateRequest(request);
+            EmailResult result = attempt(transport::send, request);
+            if (closed || attemptNumber >= retryPolicy.getMaxAttempts() || !retryPolicy.shouldRetry(result)) {
+                future.complete(result);
+                return;
+            }
+            long delay = retryPolicy.delayMs(attemptNumber, ThreadLocalRandom.current().nextDouble());
+            waitingRetries.put(future, result);
+            // A cancellation while waiting drops the scheduled retry.
+            future.whenComplete((value, failure) -> waitingRetries.remove(future));
+            try {
+                retryTimer.schedule(() -> {
+                    if (waitingRetries.remove(future) != null) {
+                        submitAttempt(request, attemptNumber + 1, result, future);
+                    }
+                }, delay, TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException closing) {
+                if (waitingRetries.remove(future) != null) future.complete(result);
+            }
+        } catch (RuntimeException | Error failure) {
+            future.completeExceptionally(failure);
+        }
     }
 
     /**
@@ -150,19 +227,26 @@ public class DefaultEmailClient implements EmailClient {
     private EmailResult deliver(MailSession session, EmailRequest request) {
         EmailResult result = attempt(session, request);
         for (int retry = 1; retry < retryPolicy.getMaxAttempts() && retryPolicy.shouldRetry(result); retry++) {
-            if (!pause(retryPolicy.backoffMs(retry))) break;
+            if (!pause(retryPolicy.delayMs(retry, ThreadLocalRandom.current().nextDouble()))) break;
             result = attempt(session, request);
         }
         return result;
     }
 
-    private static EmailResult attempt(MailSession session, EmailRequest request) {
-        try {
-            EmailResult result = session.send(request);
-            return result == null ? EmailResult.failure("Transport returned null result") : result;
-        } catch (RuntimeException failure) {
-            return EmailResult.failure("Transport failed: " + failure.getMessage(), failure);
+    /** One attempt, refused locally while the circuit is open; never retried in that case. */
+    private EmailResult attempt(MailSession session, EmailRequest request) {
+        if (!circuit.allowAttempt()) {
+            return EmailResult.failure(CIRCUIT_OPEN);
         }
+        EmailResult result;
+        try {
+            result = session.send(request);
+            if (result == null) result = EmailResult.failure("Transport returned null result");
+        } catch (RuntimeException failure) {
+            result = EmailResult.failure("Transport failed: " + failure.getMessage(), failure);
+        }
+        circuit.record(result);
+        return result;
     }
 
     private static boolean pause(long millis) {
@@ -280,6 +364,7 @@ public class DefaultEmailClient implements EmailClient {
         private final MailTransport transport;
         private Executor executor;
         private RetryPolicy retryPolicy = RetryPolicy.defaults();
+        private CircuitBreakerPolicy circuitBreakerPolicy = CircuitBreakerPolicy.defaults();
 
         private Builder(MailTransport transport) {
             this.transport = Objects.requireNonNull(transport, "transport");
@@ -296,6 +381,14 @@ public class DefaultEmailClient implements EmailClient {
          * @return this builder */
         public Builder retryPolicy(RetryPolicy retryPolicy) {
             this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");
+            return this;
+        }
+
+        /** @param circuitBreakerPolicy when to stop calling a failing server;
+         *        {@link CircuitBreakerPolicy#disabled()} never opens the circuit
+         * @return this builder */
+        public Builder circuitBreaker(CircuitBreakerPolicy circuitBreakerPolicy) {
+            this.circuitBreakerPolicy = Objects.requireNonNull(circuitBreakerPolicy, "circuitBreakerPolicy");
             return this;
         }
 
