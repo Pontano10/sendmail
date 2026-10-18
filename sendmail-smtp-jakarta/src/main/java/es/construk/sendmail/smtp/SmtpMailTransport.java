@@ -7,6 +7,7 @@ import es.construk.sendmail.MailTransport;
 import es.construk.sendmail.TrackingOptions;
 import es.construk.sendmail.internal.SmtpSupport;
 import es.construk.sendmail.internal.HeaderValidation;
+import es.construk.sendmail.internal.LocalFailure;
 import es.construk.sendmail.attachment.AttachmentSource;
 import es.construk.sendmail.body.AlternativeBody;
 import es.construk.sendmail.body.EmailBody;
@@ -87,7 +88,9 @@ public class SmtpMailTransport implements MailTransport {
             try {
                 message = buildMessage(request);
             } catch (Exception failure) {
-                return EmailResult.failure("SMTP send failed: " + failure.getMessage(), failure);
+                // The server was not contacted, so this must not count against it.
+                return EmailResult.failure("SMTP send failed: " + failure.getMessage(),
+                        new MessagePreparationException(failure));
             }
             boolean delivered = false;
             try {
@@ -328,6 +331,24 @@ public class SmtpMailTransport implements MailTransport {
     }
 }
 
+/** A message that could not be built, for example because an attachment is unreadable. */
+final class MessagePreparationException extends MessagingException implements LocalFailure {
+    private static final long serialVersionUID = 1L;
+
+    MessagePreparationException(Exception cause) {
+        super(cause.getMessage(), cause);
+    }
+}
+
+/** An attachment that could not be read; the server is not at fault. */
+final class AttachmentReadException extends IOException implements LocalFailure {
+    private static final long serialVersionUID = 1L;
+
+    AttachmentReadException(IOException cause) {
+        super(cause.getMessage(), cause);
+    }
+}
+
 class AttachmentDataSource implements DataSource {
     private final AttachmentSource source;
 
@@ -337,7 +358,26 @@ class AttachmentDataSource implements DataSource {
 
     @Override
     public java.io.InputStream getInputStream() throws IOException {
-        return source.openStream();
+        // Depending on the mail library, attachments are read while building or while sending.
+        java.io.InputStream stream;
+        try {
+            stream = source.openStream();
+        } catch (IOException failure) {
+            throw new AttachmentReadException(failure);
+        }
+        return new java.io.FilterInputStream(stream) {
+            @Override
+            public int read() throws IOException {
+                try { return super.read(); }
+                catch (IOException failure) { throw new AttachmentReadException(failure); }
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                try { return super.read(buffer, offset, length); }
+                catch (IOException failure) { throw new AttachmentReadException(failure); }
+            }
+        };
     }
 
     @Override

@@ -244,6 +244,10 @@ public class DefaultEmailClient implements EmailClient {
             if (result == null) result = EmailResult.failure("Transport returned null result");
         } catch (RuntimeException failure) {
             result = EmailResult.failure("Transport failed: " + failure.getMessage(), failure);
+        } catch (Error failure) {
+            // Without this, a trial attempt that throws would keep the circuit open forever.
+            circuit.abandonTrial();
+            throw failure;
         }
         circuit.record(result);
         return result;
