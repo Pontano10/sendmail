@@ -116,6 +116,27 @@ public class ResilienceTest {
         assertTrue(circuit.allowAttempt());
     }
 
+    @Test public void aTrialThatThrowsAnErrorDoesNotKeepTheCircuitOpenForever() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        MailTransport transport = request -> {
+            if (calls.incrementAndGet() == 2) throw new AssertionError("broken transport");
+            return calls.get() == 1 ? busy() : EmailResult.success("id", "250 OK");
+        };
+        try (DefaultEmailClient client = DefaultEmailClient.builder(transport).retryPolicy(RetryPolicy.none())
+                .circuitBreaker(CircuitBreakerPolicy.builder().failureThreshold(1).openDurationMs(1).build()).build()) {
+            assertFalse(client.send(request("down")).isSuccess());
+            Thread.sleep(5);
+            assertThrows(AssertionError.class, () -> client.send(request("trial")));
+            Thread.sleep(5);
+            assertTrue(client.send(request("next trial")).isSuccess());
+        }
+    }
+
+    @Test public void localFailuresDoNotCountAgainstTheServer() {
+        class Local extends IOException implements es.construk.sendmail.internal.LocalFailure { }
+        assertFalse(Circuit.isServerFailure(EmailResult.failure("unreadable attachment", new Local())));
+    }
+
     @Test public void reachableServerRepliesResetTheCount() {
         Circuit circuit = new Circuit(CircuitBreakerPolicy.builder().failureThreshold(2).build());
         circuit.record(busy());

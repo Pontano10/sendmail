@@ -2,7 +2,10 @@
 
 ## 0.2.2 — sin publicar
 
-- Sin cambios todavía.
+### Correcciones
+
+- Un adjunto que no se puede leer (fichero ausente, descarga remota fallida) ya no cuenta como fallo del servidor: antes, cinco envíos con un adjunto roto abrían el corte y bloqueaban durante 30 s todos los demás correos.
+- Si el intento de prueba tras abrirse el corte lanzaba un `Error`, el corte quedaba abierto para siempre; ahora se vuelve a probar en el siguiente envío.
 
 ## 0.2.1 — 2026-10-17
 

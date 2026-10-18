@@ -196,4 +196,17 @@ public class SmtpMailTransportTest {
         }
         Assert.assertEquals(0, server.connections());
     }
+
+    @Test
+    public void unreadableAttachmentsDoNotOpenTheCircuit() {
+        try (DefaultEmailClient client = DefaultEmailClient.builder(new SmtpMailTransport(plainConfig().build()))
+                .retryPolicy(RetryPolicy.none()).build()) {
+            EmailRequest broken = EmailRequest.builder().from("a@example.com").to("b@example.com")
+                    .attachment(AttachmentSources.fromPath("/missing/file.pdf")).build();
+            for (int i = 0; i < 10; i++) Assert.assertFalse(client.send(broken).isSuccess());
+            Assert.assertFalse(client.isCircuitOpen());
+            Assert.assertTrue(client.send(EmailRequest.builder().from("a@example.com").to("b@example.com")
+                    .body(new PlainTextBody("ok")).build()).isSuccess());
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package es.construk.sendmail;
 
+import es.construk.sendmail.internal.LocalFailure;
 import java.util.function.LongSupplier;
 
 /** Mutable circuit-breaker state of one client; see {@link CircuitBreakerPolicy}. */
@@ -51,24 +52,29 @@ final class Circuit {
         }
     }
 
+    /** Frees the trial slot when the trial attempt ended without a result to record. */
+    synchronized void abandonTrial() {
+        trialInFlight = false;
+    }
+
     synchronized boolean isOpen() {
         return open;
     }
 
-    /** SMTP 4xx replies and network errors (an IOException anywhere in the cause chain). */
+    /** SMTP 4xx replies and network errors (an IOException anywhere in the cause chain),
+     * except failures the transport marked as {@link LocalFailure}. */
     static boolean isServerFailure(EmailResult result) {
         if (result == null || result.isSuccess()) {
             return false;
         }
-        if (RetryPolicy.isTransientFailure(result)) {
-            return true;
-        }
+        boolean networkError = false;
         Throwable cause = result.getCause();
         for (int depth = 0; cause != null && depth < 32; depth++, cause = cause.getCause()) {
-            if (cause instanceof java.io.IOException) {
-                return true;
+            if (cause instanceof LocalFailure) {
+                return false;
             }
+            networkError |= cause instanceof java.io.IOException;
         }
-        return false;
+        return networkError || RetryPolicy.isTransientFailure(result);
     }
 }
