@@ -6,6 +6,7 @@
 
 - Un adjunto que no se puede leer (fichero ausente, descarga remota fallida) ya no cuenta como fallo del servidor: antes, cinco envíos con un adjunto roto abrían el corte y bloqueaban durante 30 s todos los demás correos.
 - Si el intento de prueba tras abrirse el corte lanzaba un `Error`, el corte quedaba abierto para siempre; ahora se vuelve a probar en el siguiente envío.
+- Las cabeceras personalizadas con caracteres no ASCII (tildes, eñes) se enviaban sin codificar y llegaban corruptas; ahora se codifican según RFC 2047.
 
 ## 0.2.1 — 2026-10-17
 
