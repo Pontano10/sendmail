@@ -209,4 +209,13 @@ public class SmtpMailTransportTest {
                     .body(new PlainTextBody("ok")).build()).isSuccess());
         }
     }
+
+    @Test
+    public void nonAsciiCustomHeadersAreEncoded() throws Exception {
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().build());
+        Assert.assertTrue(transport.send(EmailRequest.builder().from("a@example.com").to("b@example.com")
+                .header("X-Campaign", "Promoción otoño").body(new PlainTextBody("ok")).build()).isSuccess());
+        String raw = server.awaitMessage(5000);
+        Assert.assertTrue(raw, raw.contains("X-Campaign: =?utf-8?"));
+    }
 }

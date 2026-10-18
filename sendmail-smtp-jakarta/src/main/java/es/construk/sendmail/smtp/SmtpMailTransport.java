@@ -30,6 +30,7 @@ import jakarta.mail.internet.ParameterList;
 import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
+import jakarta.mail.internet.MimeUtility;
 import jakarta.mail.internet.MimePart;
 import java.io.IOException;
 import java.util.List;
@@ -153,7 +154,9 @@ public class SmtpMailTransport implements MailTransport {
         addRecipients(message, Message.RecipientType.BCC, request.getBcc());
         if (request.getSubject() != null) message.setSubject(request.getSubject(), UTF_8);
         for (Map.Entry<String, String> header : request.getHeaders().entrySet()) {
-            message.setHeader(header.getKey(), header.getValue());
+            // Headers must be 7-bit: encode non-ASCII values (RFC 2047) and fold long ones.
+            String value = MimeUtility.encodeText(header.getValue(), UTF_8, null);
+            message.setHeader(header.getKey(), MimeUtility.fold(header.getKey().length() + 2, value));
         }
         if (request.isRequestReadReceipt()) {
             message.setHeader("Disposition-Notification-To", from);
