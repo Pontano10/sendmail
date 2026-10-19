@@ -45,7 +45,7 @@
             <!-- Since Surefire 3.6.0 the inline mock maker can no longer self-attach on JDK 21, so load its agent up front. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId>
-                <version>3.9.0</version>
+                <version>3.11.0</version>
                 <executions><execution><id>locate-byte-buddy-agent</id><goals><goal>properties</goal></goals></execution></executions>
             </plugin>
             <plugin>
