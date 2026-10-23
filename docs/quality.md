@@ -1,5 +1,17 @@
 # Comprobaciones de calidad
 
+## Seguimiento de 0.2.2-SNAPSHOT (23 de octubre de 2026)
+
+| Ejecución | Resultado |
+| --- | --- |
+| JDK 21.0.2, `clean verify`, `mail.mime.charset=US-ASCII` | Los 8 módulos compilan y verifican; 110 pruebas unitarias, cero fallos, y se cumplen los umbrales de cobertura. Boot 4.1.2 resuelve y arranca su autoconfiguración. |
+| JDK 21.0.2, Docker 23.0.5, `-Pintegration clean verify` | 110 pruebas unitarias y 7 integraciones, cero fallos: 3 SMTP para javax, 3 para Jakarta y 1 con el proveedor SFTP real de `remote-fs`. La prueba SFTP también pasa 3 ejecuciones consecutivas y exige verificación estricta de la clave de host. |
+| `git diff --check` | Sin errores de espacios o conflictos. |
+
+La auditoría NVD de referencia se completó en [Verify](https://github.com/construk/Sendmail/actions/runs/39873112790) el 22 de octubre de 2026 a las 23:44 UTC con Boot 4.1.2 y Dependency-Check 12.2.2. Analizó 34 dependencias: cero hallazgos activos y una coincidencia falsa positiva suprimida de forma exacta.
+
+Los apartados siguientes documentan las revisiones históricas de 0.2.0 y 0.1.0.
+
 Evidencia de las revisiones de 0.2.0 (16 de octubre de 2026) y 0.1.0 (7 de octubre de 2026), en Windows con Maven Wrapper 3.9.16 y Docker. Renueva estas comprobaciones cuando cambien código, dependencias o plataformas.
 
 ## Revisión 0.2.0 (16 de octubre de 2026)
@@ -73,10 +85,11 @@ Informes en `<módulo>/target/site/jacoco/index.html`: [core](../sendmail-core/t
 - TLS: STARTTLS predeterminado y obligatorio, rechazo de certificados no confiables, identidad del servidor y SSL de sandbox.
 - Red: timeout de un servidor sin saludo, con causa original conservada.
 - Recursos: cierre por identidad, errores graves propagados tras limpiar, aceptación SMTP conservada ante fallos de cierre y temporales/sesiones eliminados.
+- remote-fs: carga binaria por SFTP real con host key verificada; el adjunto sigue disponible desde caché después de borrar el origen remoto.
 - Concurrencia: orden, límite del lote, saturación de la cola asíncrona, fail-fast, envíos en curso e interrupciones.
 - Spring: propiedades y opción de autenticación insegura, beans propios, proveedor externo y rechazo de configuración inválida.
 
-Las cuatro pruebas Docker comprueban SMTP y STARTTLS en ambas variantes y consultan la bandeja de Mailpit 1.31.4, cuya imagen está fijada por digest. Un helper compartido usa Docker CLI, limita la duración de sus procesos y limpia su contenedor y temporales. El certificado incorpora el host para conservar la verificación de identidad.
+Las seis integraciones SMTP comprueban SMTP y STARTTLS en ambas variantes y consultan la bandeja de Mailpit 1.31.4, cuya imagen está fijada por digest. La integración SFTP usa una imagen `atmoz/sftp` fijada por digest, comprueba la clave pública del host y valida una descarga binaria. Las fixtures Docker usan la CLI, limitan la duración de sus procesos y eliminan contenedores y temporales al terminar. El certificado SMTP incorpora el host para conservar la verificación de identidad.
 
 GreenMail dispone de 10 segundos para iniciar el servidor de pruebas: la inicialización SSL superó su límite predeterminado de 2 segundos en un runner Windows con JDK 21. Este margen de arranque no modifica los timeouts SMTP ni las comprobaciones de confianza e identidad.
 
@@ -96,7 +109,7 @@ El inventario CycloneDX predeterminado está en [bom.json](../target/bom.json) y
 
 Gitleaks 8.30.1 pasa en fuentes. El historial nuevo se escanea antes de subirlo y el CI repite el control sobre todas las referencias. Se conservan las reglas estándar y una regla adicional para passwords SMTP en archivos de entorno; no hay secretos de producción en ejemplos o pruebas.
 
-Dependency-Check 12.2.2 actualizó NVD el 7 de octubre de 2026. La auditoría principal final analiza 30 dependencias, incluidas las de pruebas, sin hallazgos conocidos. AssertJ se actualiza a 3.27.7 para corregir CVE-2026-24400 y se retira el transporte Docker que incorporaba componentes HTTP vulnerables. No se utilizó `autoUpdate=false` para actualizar NVD. La versión 13.0.0 tiene una regresión sin clave NVD; se evita hasta publicarse su corrección.
+Dependency-Check 12.2.2 actualizó NVD el 22 de octubre de 2026 a las 23:44 UTC y analizó 34 dependencias, incluidas las de pruebas. La auditoría CI pasó el umbral CVSS ≥ 7 con cero hallazgos activos y una coincidencia falsa positiva en la lista suprimida: CVE-2023-22551, que NVD asigna al proyecto FTP en C, se había emparejado con el PURL de `remote-fs-ftp:0.1.0` por el nombre `ftp`. La [referencia primaria del CVE](https://github.com/rovinbhandari/FTP/issues/8) muestra el servidor C vulnerable. La supresión requiere el PURL exacto y ese CVE, y el análisis falla si la regla deja de aplicarse. El resultado corresponde a la ejecución [Verify](https://github.com/construk/Sendmail/actions/runs/39873112790). AssertJ se actualiza a 3.27.7 para corregir CVE-2026-24400 y se retira el transporte Docker que incorporaba componentes HTTP vulnerables. No se utilizó `autoUpdate=false` para actualizar NVD. La versión 13.0.0 tiene una regresión sin clave NVD; se evita hasta publicarse su corrección.
 
 La primera carga de una base vacía desde los ficheros oficiales NVD 2.0 terminó correctamente en 6 minutos y 53 segundos, sin clave API. El CI utiliza este arranque solo cuando no hay caché y exige después actualizar por API con `nvdValidForHours=0`. Los informes registran las fechas de actualización de la base.
 

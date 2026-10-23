@@ -24,7 +24,7 @@ env:
 
 jobs:
   repository:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,7 +52,7 @@ jobs:
 
   unit:
     needs: repository
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -88,7 +88,7 @@ jobs:
 
   integration:
     needs: repository
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -134,7 +134,7 @@ jobs:
 
   dependencies:
     needs: repository
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     # A cold NVD download through the API takes about an hour; warm runs take minutes.
     timeout-minutes: 150
     steps:
@@ -201,7 +201,7 @@ jobs:
 
   distribution:
     needs: repository
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -225,7 +225,7 @@ jobs:
           retention-days: 14
 
   verified:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     needs: [repository, unit, integration, dependencies, distribution]
     if: always()
     steps:

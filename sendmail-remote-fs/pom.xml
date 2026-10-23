@@ -31,6 +31,12 @@
             <version>${remote-fs.version}</version>
         </dependency>
         <dependency>
+            <groupId>es.construk.fs</groupId>
+            <artifactId>remote-fs-ftp</artifactId>
+            <version>${remote-fs.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId><version>${junit.version}</version>
             <scope>test</scope>

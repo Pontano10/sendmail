@@ -46,9 +46,9 @@ Si la publicación falla después de aprobar, consulta el estado en Central y us
 - Las ramas se borran automáticamente al mergear y el auto-merge está activado.
 - **Dependabot** propone cada lunes las actualizaciones de Maven y de las acciones, agrupadas. Las *patch* y *minor* se mergean solas cuando pasa `verified` (workflow `dependabot-auto-merge.yml`); las *major* quedan abiertas para revisarlas. `.github/dependabot.yml` mantiene las restricciones de compatibilidad: Java 8, una línea de Spring Boot por starter y las versiones excluidas de dependency-check. Las ejecuciones de Dependabot no reciben secretos, así que la auditoría NVD se actualiza sin clave.
 - Actions tiene permisos de solo lectura por defecto y puede crear PR (necesario para el bump).
+- La política del repositorio exige que cada action use un SHA completo; los workflows verifican la descarga de `actionlint` y fijan la imagen de Gitleaks por digest.
 - Entorno `maven-central`: ramas `main` y tags `v*`; sus secretos solo están disponibles allí.
-- Todos los jobs usan un runner propio `[self-hosted, Linux, X64]` registrado en este repositorio. Necesita bash, git, curl, python3, la CLI `gh` y Docker accesible para el usuario del runner (Gitleaks e integración con Mailpit); `setup-java` instala los JDK. Con un solo runner los jobs se ejecutan en serie.
-- El workflow **Windows** comprueba todos los módulos con `mvnw.cmd` y JDK 21 en un runner `[self-hosted, Windows, X64]`, que puede estar apagado. Es informativo: no forma parte de `verified` ni condiciona Prepare release o la publicación, y no usa secretos. Ese runner debe ejecutarse como servicio con un usuario local sin privilegios de administrador; retíralo si el repositorio pasa a ser público o admite PR de terceros.
+- CI, preparación de releases y publicación utilizan runners hospedados por GitHub (`ubuntu-24.04`); el control **Windows** usa `windows-2022`. Así, los workflows no ejecutan código de pull requests públicos en infraestructura propia. Docker está disponible en el runner Linux para Gitleaks y Mailpit; `setup-java` instala las versiones de JDK de cada matriz.
 
 El perfil `release` por sí solo espera a `validated` y no publica automáticamente. La activación explícita de `central.autoPublish` pertenece al workflow. Para un preflight local sin firma ni subida:
 

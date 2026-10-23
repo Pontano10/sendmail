@@ -2,15 +2,15 @@
 
 ## Estado y soporte
 
-Revisión del 7 de octubre de 2026. Los avisos y versiones deben volver a comprobarse antes de cada distribución.
+La auditoría NVD del 22 de octubre de 2026 a las 23:44 UTC actualizó la base y analizó Boot 4.1.2 con Dependency-Check 12.2.2. El informe cubrió 34 dependencias: cero hallazgos activos y una coincidencia falsa positiva en la lista suprimida. La ejecución [Verify](https://github.com/construk/Sendmail/actions/runs/39873112790) pasó el umbral tras limitar esa supresión al PURL `pkg:maven/es.construk.fs/remote-fs-ftp@0.1.0` y a CVE-2023-22551.
 
 | Línea | Estado de esta revisión |
 | --- | --- |
-| Compilación principal | Core, javax, Jakarta, remote-fs 0.1.0 y Boot 4.1.1: auditoría NVD actualizada sin hallazgos conocidos |
+| Compilación principal | Boot 4.1.2 y proveedor SFTP real: verificados funcionalmente. Auditoría NVD actualizada el 22 de octubre: 34 dependencias, cero hallazgos activos y una falsa coincidencia suprimida de forma exacta; el job de auditoría pasó |
 | Spring Boot 2, perfil `spring-boot2` | 2.7.18 / Framework 5.3.39; compatibilidad Java 8 con vulnerabilidades upstream pendientes |
 | Spring Boot 3, perfil `spring-boot3` | 3.5.16 / Framework 6.2.19; avisos posteriores con correcciones bajo soporte comercial |
 
-Spring Boot 2 y 3 se mantienen como opciones explícitas de compatibilidad en el código fuente, fuera del BOM y de la primera distribución en Central. Su auditoría completa **falla el umbral CVSS ≥ 7**. No se añaden supresiones generales para ocultar avisos. Algunas coincidencias NVD afectan a funcionalidades MVC/WebFlux que los starters no incluyen; evalúa el classpath completo y la funcionalidad de la aplicación final.
+Spring Boot 2 y 3 se mantienen como opciones explícitas de compatibilidad en el código fuente, fuera del BOM y de la primera distribución en Central. Su auditoría completa **falla el umbral CVSS ≥ 7**. No se añaden supresiones generales para ocultar avisos. La única supresión de esta revisión requiere simultáneamente el PURL exacto `pkg:maven/es.construk.fs/remote-fs-ftp@0.1.0` y CVE-2023-22551; el análisis falla si esa regla deja de aplicarse. El CVE afecta al [proyecto FTP en C](https://github.com/rovinbhandari/FTP/issues/8), no a la biblioteca Java Remote FS. Algunas coincidencias NVD afectan a funcionalidades MVC/WebFlux que los starters no incluyen; evalúa el classpath completo y la funcionalidad de la aplicación final.
 
 Entre los avisos están [CVE-2025-41249](https://spring.io/security/cve-2025-41249/) y [CVE-2026-47890](https://spring.io/security/cve-2026-47890/). Para este último, la corrección pública es Framework 7.0.9 y la corrección 6.2.20 requiere soporte empresarial. Consulta los [avisos oficiales](https://spring.io/security/) y los requisitos de [Boot 3.5](https://docs.spring.io/spring-boot/3.5/system-requirements.html) y [Boot 4](https://docs.spring.io/spring-boot/system-requirements.html).
 

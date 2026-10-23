@@ -19,17 +19,17 @@ Selecciona **un transporte SMTP y, si usas Spring, un starter**. Los adaptadores
 
 Los artefactos están destinados al classpath. Aunque declaran nombres de módulo automáticos estables, core y el transporte comparten el paquete `smtp`; no se ofrece todavía una distribución JPMS completa para el module-path.
 
-Las pruebas utilizan Boot 2.7.18 con Spring 5.3.39, Boot 3.5.16 y Boot 4.1.1. La aplicación consumidora debe gestionar Spring mediante su BOM: las dependencias de autoconfiguración son opcionales. Consulta los riesgos conocidos de las líneas 2 y 3 en [SECURITY.md](SECURITY.md).
+Las pruebas utilizan Boot 2.7.18 con Spring 5.3.39, Boot 3.5.16 y Boot 4.1.2. La aplicación consumidora debe gestionar Spring mediante su BOM: las dependencias de autoconfiguración son opcionales. Consulta los riesgos conocidos de las líneas 2 y 3 en [SECURITY.md](SECURITY.md).
 
 ## Dependencias
 
-Versión de esta entrega: `0.2.1`. Para Java 8 añade:
+Versión de esta entrega: `0.2.2`. Para Java 8 añade:
 
 ```xml
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-smtp-javax</artifactId>
-  <version>0.2.1</version>
+  <version>0.2.2</version>
 </dependency>
 ```
 
@@ -39,7 +39,7 @@ El transporte incluye `sendmail-core` transitivamente. Para Java 17+ sustituye e
 <dependency>
   <groupId>es.construk.sendmail</groupId>
   <artifactId>sendmail-spring-boot4-starter</artifactId>
-  <version>0.2.1</version>
+  <version>0.2.2</version>
 </dependency>
 ```
 
@@ -53,7 +53,7 @@ Si usas varios módulos, importa `sendmail-bom` para alinear sus versiones; desp
     <dependency>
       <groupId>es.construk.sendmail</groupId>
       <artifactId>sendmail-bom</artifactId>
-      <version>0.2.1</version>
+      <version>0.2.2</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -266,7 +266,7 @@ La API estable de remote-fs se resuelve desde Maven Central, sin credenciales ni
 
 La integración solicitada falla si Docker no está disponible; no se considera validada mediante pruebas omitidas. El SBOM CycloneDX queda en `target/bom.json` y `target/bom.xml`; los informes de seguridad, en `target/dependency-check-report.*`. La auditoría falla ante errores de actualización y CVSS ≥ 7. Para auditar también Spring heredado añade `spring-boot2,spring-boot3` a los perfiles: esa auditoría mantiene los hallazgos documentados en [SECURITY.md](SECURITY.md).
 
-GitHub Actions comprueba, en un runner self-hosted Linux, JDK 8/17/21, compatibilidad de los starters, integración Docker, cobertura, secretos en fuentes e historial completo, auditoría y los artefactos de distribución. El control `verified` exige que todos terminen correctamente. Un workflow Windows independiente comprueba todos los módulos con `mvnw.cmd` en un runner Windows propio; es informativo y no forma parte de `verified`. La auditoría se repite semanalmente y reutiliza la base NVD entre ejecuciones. La primera carga usa los ficheros oficiales de NVD; después se exige una actualización por API antes del análisis. El secreto de repositorio `NVD_API_KEY` acelera esas actualizaciones. Se utilizan acciones e imágenes fijadas por SHA. Cuando `main` declara una versión `X.Y.Z` y Verify pasa, se prepara un borrador de GitHub Release; publicarlo lanza la publicación firmada en Maven Central, que exige ese CI aprobado para el mismo commit y crea el tag. El detalle está en [las releases](docs/releases.md).
+GitHub Actions comprueba, en runners hospedados por GitHub, JDK 8/17/21, compatibilidad de los starters, integración Docker, cobertura, secretos en fuentes e historial completo, auditoría y los artefactos de distribución. El control `verified` exige que todos terminen correctamente. Un workflow Windows independiente comprueba todos los módulos con `mvnw.cmd` en `windows-2022`; es informativo y no forma parte de `verified`. La auditoría se repite semanalmente y reutiliza la base NVD entre ejecuciones. La primera carga usa los ficheros oficiales de NVD; después se exige una actualización por API antes del análisis. El secreto de repositorio `NVD_API_KEY` acelera esas actualizaciones. Todas las acciones se fijan a SHA completo y GitHub bloquea las que no lo están. Cuando `main` declara una versión `X.Y.Z` y Verify pasa, se prepara un borrador de GitHub Release; publicarlo lanza la publicación firmada en Maven Central, que exige ese CI aprobado para el mismo commit y crea el tag. El detalle está en [las releases](docs/releases.md).
 
 Las integraciones crean y eliminan un Mailpit temporal mediante Docker CLI. Por defecto usan `localhost` y publican puertos en loopback. Para un daemon remoto, configura Docker CLI y `SENDMAIL_TEST_DOCKER_HOST` con el host accesible de sus puertos publicados; en ese caso los puertos temporales se publican en las interfaces del daemon. Si las pruebas se ejecutan dentro de un contenedor conectado a una red Docker, `SENDMAIL_TEST_DOCKER_NETWORK` une Mailpit a esa red y lo direcciona por nombre de contenedor, sin publicar puertos; el CI lo configura automáticamente en el runner.
 

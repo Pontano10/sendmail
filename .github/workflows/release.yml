@@ -28,7 +28,7 @@ defaults:
 
 jobs:
   prepare:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -108,7 +108,7 @@ jobs:
 
   publish:
     needs: prepare
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     environment: maven-central
     permissions:
@@ -172,7 +172,7 @@ jobs:
 
   next-snapshot:
     needs: [prepare, publish]
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write

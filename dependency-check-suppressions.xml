@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd
+                                  https://dependency-check.github.io/DependencyCheck/dependency-suppression.1.4.xsd">
+    <suppress>
+        <notes><![CDATA[
+            CVE-2023-22551 affects rovinbhandari/FTP, a C FTP client/server. Dependency-Check
+            matched its generic ftp_project:ftp CPE to the unrelated Java Maven artifact
+            es.construk.fs:remote-fs-ftp:0.1.0 based on its name. The NVD reference reproduces
+            the issue in server_ftp.c using malloc; this artifact contains Java classes and
+            depends on Commons Net and JSch. Keep this exception limited to this exact PURL
+            and CVE, and review it if the artifact or NVD mapping changes.
+        ]]></notes>
+        <packageUrl>pkg:maven/es.construk.fs/remote-fs-ftp@0.1.0</packageUrl>
+        <cve>CVE-2023-22551</cve>
+    </suppress>
+</suppressions>

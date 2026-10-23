@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.2 — sin publicar
+## 0.2.2 — 2026-10-23
+
+### Mantenimiento
+
+- Actualiza el starter de Spring Boot 4 a 4.1.2.
+- Añade una integración SFTP real para verificar la descarga y reutilización segura de adjuntos con `remote-fs`.
+- Ejecuta CI y releases en runners hospedados por GitHub; evita exponer infraestructura propia a pull requests públicas.
 
 ### Correcciones
 

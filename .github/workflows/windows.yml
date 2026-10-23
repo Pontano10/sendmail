@@ -1,6 +1,6 @@
 name: Windows
 
-# Informational Windows check on a self-hosted runner that may be offline.
+# Informational Windows check on a GitHub-hosted Windows 2022 runner.
 # Kept out of Verify so a waiting Windows job never delays the required
 # `verified` check, Prepare release or publication. No secrets are used.
 
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   unit:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-2022
     timeout-minutes: 30
     defaults:
       run:
