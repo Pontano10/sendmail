@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 — sin publicar
+
+- Sin cambios todavía.
+
 ## 0.2.2 — 2026-10-23
 
 ### Mantenimiento
