@@ -12,7 +12,7 @@
             depends on Commons Net and JSch. Keep this exception limited to this exact PURL
             and CVE, and review it if the artifact or NVD mapping changes.
         ]]></notes>
-        <packageUrl>pkg:maven/es.construk.fs/remote-fs-ftp@0.1.0</packageUrl>
+        <packageUrl>pkg:maven/es.construk.fs/remote-fs-ftp@0.2.0</packageUrl>
         <cve>CVE-2023-22551</cve>
     </suppress>
 </suppressions>
