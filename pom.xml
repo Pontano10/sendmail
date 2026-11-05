@@ -61,7 +61,7 @@
         <exec.maven.plugin.version>3.6.4</exec.maven.plugin.version>
         <exec.skip>true</exec.skip>
         <exec.mainClass>es.construk.sendmail.demo.DemoApp</exec.mainClass>
-        <jacoco.version>0.8.15</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <jacoco.check.skip>false</jacoco.check.skip>
         <animal.sniffer.skip>false</animal.sniffer.skip>
         <!-- 13.0.0 breaks NVD updates without a key; upgrade when #8716 is released. -->
@@ -154,7 +154,7 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId>
-                <version>3.6.3</version>
+                <version>3.7.0</version>
                 <executions><execution>
                     <id>build-environment</id><goals><goal>enforce</goal></goals>
                     <configuration><rules>
