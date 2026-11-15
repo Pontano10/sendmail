@@ -30,6 +30,13 @@ Mailpit publica sus puertos de desarrollo en loopback. Las cabeceras y metadatos
 
 ## Comprobaciones
 
+El check obligatorio `verified` exige el job `vulnerabilities`: genera el SBOM CycloneDX de todos los módulos (incluidas las dependencias de pruebas) y lo contrasta con [OSV.dev](https://osv.dev), que agrega la GitHub Advisory Database, mediante OSV-Scanner fijado por digest. Falla ante cualquier vulnerabilidad conocida. La auditoría NVD con Dependency-Check sigue ejecutándose en el job `dependencies`, pero es informativa: una caída de la API de NVD ya no bloquea fusiones ni publicaciones.
+
+```bash
+./mvnw -ntp -Psbom -DskipTests package
+osv-scanner scan source --lockfile target/bom.json
+```
+
 ```bash
 # Compilación principal, JDK 17+:
 ./mvnw -ntp "-Psbom,dependency-audit" -DskipTests package dependency-check:aggregate

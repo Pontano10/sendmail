@@ -264,8 +264,15 @@ public class SmtpMailTransport implements MailTransport {
         if (recipients == null || recipients.isEmpty()) {
             return;
         }
-        String joined = String.join(",", recipients);
-        message.addRecipients(type, parseAddresses(joined));
+        // Each list element must be exactly one mailbox: a value such as
+        // "victim@example.com,attacker@example.net" must not silently add recipients.
+        java.util.List<InternetAddress> addresses = new java.util.ArrayList<>();
+        for (String recipient : recipients) {
+            InternetAddress[] parsed = parseAddresses(recipient);
+            if (parsed.length != 1) throw new MessagingException("Each recipient must be a single address");
+            addresses.add(parsed[0]);
+        }
+        message.addRecipients(type, addresses.toArray(new InternetAddress[0]));
     }
 
     private Authenticator buildAuthenticator(SmtpConfig config) {

@@ -158,6 +158,14 @@ public class RequestContractsTest {
                 .property(null, "x").property("x", null).properties(null).build());
     }
 
+    @Test public void trackingPixelGoesBeforeTheClosingBodyEvenWhenLowerCasingChangesLength() {
+        TrackingOptions options = TrackingOptions.builder().pixelUrl("https://example.test/p").build();
+        // U+0130 lower-cases to two chars, which used to shift the insertion point into "</body>".
+        String html = SmtpSupport.applyTracking("<html><body>\u0130\u0130\u0130</BODY></html>", options);
+        assertTrue(html, html.indexOf("tracking-pixel") < html.indexOf("</BODY>"));
+        assertTrue(html, html.endsWith("</BODY></html>"));
+    }
+
     @Test public void trackingUrlsAreValidatedEncodedAndEscaped() {
         TrackingOptions options = TrackingOptions.builder().pixelUrl("https://example.test/pixel?x=1#fragment").param("a", "ñ&").build();
         String html = SmtpSupport.applyTracking("<HTML><BODY>x</BODY></HTML>", options);

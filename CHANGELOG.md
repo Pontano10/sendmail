@@ -2,7 +2,18 @@
 
 ## 0.2.3 — sin publicar
 
-- Sin cambios todavía.
+### Seguridad y correcciones
+
+- Una entrada de destinatario con varias direcciones (`"victima@x.com,atacante@y.com"`) ya no añade destinatarios en silencio: cada elemento de `to`, `cc` y `bcc` debe ser una única dirección. Antes, una aplicación que pasara un campo de formulario como destinatario permitía a un tercero añadir direcciones.
+- El píxel de seguimiento se insertaba en un punto incorrecto (rompiendo `</body>`) si el HTML contenía caracteres cuyo paso a minúsculas cambia la longitud, como `İ`.
+- Un fallo local (adjunto ilegible) durante el intento de prueba ya no cierra el corte sin haber contactado con el servidor, ni reinicia la cuenta de fallos seguidos.
+
+### Mantenimiento
+
+- CI: el check obligatorio pasa a usar OSV-Scanner sobre el SBOM CycloneDX; la auditoría NVD queda como informativa porque las caídas de la API de NVD bloqueaban las fusiones.
+- Actualiza Byte Buddy 1.18.17 (pruebas) y `actions/setup-java` 6.2.0 en los workflows (sustituye a las PR #21 y #22 de Dependabot).
+- Actualiza GreenMail 2.1.15 (pruebas) y los plugins build-helper 3.8.0, exec 3.7.0, flatten 1.9.0 y animal-sniffer 1.29.1.
+- Las pruebas de `remote-fs` usan JSch 2.28.8 y Commons Net 3.13.0 en lugar de las versiones antiguas (0.2.20 y 3.9.0) que trae `remote-fs-ftp` 0.2.0.
 
 ## 0.2.2 — 2026-10-23
 

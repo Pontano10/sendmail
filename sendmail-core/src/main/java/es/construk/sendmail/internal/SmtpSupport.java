@@ -5,7 +5,6 @@ import es.construk.sendmail.smtp.SmtpConfig;
 import es.construk.sendmail.smtp.TlsMode;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 
@@ -56,8 +55,16 @@ public final class SmtpSupport {
                 .replace("<", "&lt;").replace(">", "&gt;").replace("'", "&#39;");
         String image = "<img src=\"" + escaped
                 + "\" alt=\"tracking-pixel\" style=\"display:none;width:1px;height:1px;\"/>";
-        int index = html.toLowerCase(Locale.ROOT).lastIndexOf("</body>");
+        int index = lastIndexOfIgnoreCase(html, "</body>");
         return index < 0 ? html + image : html.substring(0, index) + image + html.substring(index);
+    }
+
+    /** Searches the original string: lower-casing can change its length (for example U+0130). */
+    private static int lastIndexOfIgnoreCase(String text, String token) {
+        for (int i = text.length() - token.length(); i >= 0; i--) {
+            if (text.regionMatches(true, i, token, 0, token.length())) return i;
+        }
+        return -1;
     }
 
     private static String encode(String value) {

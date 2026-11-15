@@ -99,6 +99,22 @@ public class SmtpMailTransportTest {
         Assert.assertTrue(data.contains(temp.getName()));
     }
 
+    @Test
+    public void aRecipientEntryCannotSmuggleExtraRecipients() throws Exception {
+        SmtpMailTransport transport = new SmtpMailTransport(plainConfig().build());
+        for (String entry : new String[] {"victim@example.com,attacker@example.net",
+                "victim@example.com, attacker@example.net", "<victim@example.com>,<attacker@example.net>"}) {
+            EmailResult result = transport.send(EmailRequest.builder().to(entry).subject("s")
+                    .body(new PlainTextBody("x")).build());
+            Assert.assertFalse(entry, result.isSuccess());
+            Assert.assertTrue(result.getErrorMessage(), result.getErrorMessage().contains("single address"));
+        }
+        // A quoted display name containing a comma is still one mailbox.
+        EmailResult ok = transport.send(EmailRequest.builder().to("\"Doe, Jane\" <jane@example.com>", "bob@example.com")
+                .subject("s").body(new PlainTextBody("x")).build());
+        Assert.assertTrue(ok.getErrorMessage(), ok.isSuccess());
+    }
+
     private SmtpConfig.Builder plainConfig() {
         return SmtpConfig.builder().host("127.0.0.1").port(server.getPort())
                 .auth(false).tlsMode(TlsMode.NONE).defaultFrom("default@example.com")

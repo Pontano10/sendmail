@@ -38,6 +38,12 @@ final class Circuit {
         if (!policy.isEnabled()) {
             return;
         }
+        if (isLocalFailure(result)) {
+            // The server was never contacted: neither evidence of health nor of failure.
+            // A trial that failed locally must not close the circuit; allow another trial.
+            trialInFlight = false;
+            return;
+        }
         if (!isServerFailure(result)) {
             consecutiveFailures = 0;
             open = false;
@@ -63,6 +69,19 @@ final class Circuit {
 
     /** SMTP 4xx replies and network errors (an IOException anywhere in the cause chain),
      * except failures the transport marked as {@link LocalFailure}. */
+    static boolean isLocalFailure(EmailResult result) {
+        if (result == null || result.isSuccess()) {
+            return false;
+        }
+        Throwable cause = result.getCause();
+        for (int depth = 0; cause != null && depth < 32; depth++, cause = cause.getCause()) {
+            if (cause instanceof LocalFailure) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean isServerFailure(EmailResult result) {
         if (result == null || result.isSuccess()) {
             return false;

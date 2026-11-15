@@ -137,6 +137,23 @@ public class ResilienceTest {
         assertFalse(Circuit.isServerFailure(EmailResult.failure("unreadable attachment", new Local())));
     }
 
+    @Test public void aLocalFailureNeitherClosesTheCircuitNorResetsTheCount() {
+        class Local extends IOException implements es.construk.sendmail.internal.LocalFailure { }
+        AtomicLong now = new AtomicLong();
+        Circuit circuit = new Circuit(CircuitBreakerPolicy.builder().failureThreshold(2).openDurationMs(1000).build(),
+                now::get);
+        circuit.record(busy());
+        circuit.record(EmailResult.failure("unreadable attachment", new Local()));
+        circuit.record(busy());
+        assertTrue("the local failure must not reset the count", circuit.isOpen());
+
+        now.addAndGet(TimeUnit.MILLISECONDS.toNanos(1000));
+        assertTrue(circuit.allowAttempt());
+        circuit.record(EmailResult.failure("unreadable attachment", new Local()));
+        assertTrue("a trial that never reached the server proves nothing", circuit.isOpen());
+        assertTrue("the trial slot is released", circuit.allowAttempt());
+    }
+
     @Test public void reachableServerRepliesResetTheCount() {
         Circuit circuit = new Circuit(CircuitBreakerPolicy.builder().failureThreshold(2).build());
         circuit.record(busy());
