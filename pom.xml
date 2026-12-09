@@ -55,10 +55,10 @@
         <spring.boot2.version>2.7.18</spring.boot2.version>
         <spring.boot3.version>3.5.16</spring.boot3.version>
         <spring.boot4.version>4.1.2</spring.boot4.version>
-        <remote-fs.version>0.2.0</remote-fs.version>
+        <remote-fs.version>0.3.0</remote-fs.version>
         <maven.surefire.version>3.6.1</maven.surefire.version>
         <maven.failsafe.version>3.6.1</maven.failsafe.version>
-        <exec.maven.plugin.version>3.7.0</exec.maven.plugin.version>
+        <exec.maven.plugin.version>3.8.0</exec.maven.plugin.version>
         <exec.skip>true</exec.skip>
         <exec.mainClass>es.construk.sendmail.demo.DemoApp</exec.mainClass>
         <jacoco.version>0.8.16</jacoco.version>
@@ -134,7 +134,7 @@
                 </plugin>
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId>
-                    <version>3.8.0</version>
+                    <version>3.9.0</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -166,7 +166,7 @@
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId><artifactId>flatten-maven-plugin</artifactId>
-                <version>1.9.0</version>
+                <version>1.10.1</version>
                 <configuration><flattenMode>resolveCiFriendliesOnly</flattenMode><updatePomFile>true</updatePomFile></configuration>
                 <executions>
                     <execution><id>flatten</id><phase>process-resources</phase><goals><goal>flatten</goal></goals></execution>
@@ -186,7 +186,7 @@
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId><artifactId>animal-sniffer-maven-plugin</artifactId>
-                <version>1.29.1</version>
+                <version>1.29.2</version>
                 <configuration><skip>${animal.sniffer.skip}</skip><signature>
                     <groupId>org.codehaus.mojo.signature</groupId><artifactId>java18</artifactId><version>1.0</version>
                 </signature></configuration>
